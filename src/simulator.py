@@ -77,9 +77,15 @@ class TierPlacementManager:
 
 
 def build_synthetic_workload(config: SimulationConfig) -> List[dict]:
-    """Generate randomized-but-reproducible synthetic block specs."""
+    """Generate randomized-but-reproducible synthetic block specs.
+
+    Access recency/frequency are drawn from a single uniform distribution,
+    so a typical run has no strong hot/cold structure -- useful as a
+    general-purpose "mixed" workload, but it under-exercises the Decision
+    Engine's ability to *tell blocks apart* (see `build_hot_cold_workload`
+    for a scenario purpose-built for that).
+    """
     rng = random.Random(config.random_seed)
-    now = time.time()
     blocks = []
     for i in range(config.num_blocks):
         size_mb = rng.uniform(4.0, 64.0)
@@ -89,6 +95,44 @@ def build_synthetic_workload(config: SimulationConfig) -> List[dict]:
                 "size_mb": size_mb,
                 "last_access_offset_s": rng.uniform(0.0, 120.0),
                 "access_count": rng.randint(1, 30),
+                "migration_cost_ms": size_mb * rng.uniform(0.3, 0.8),
+                "compression_benefit_mb": size_mb * rng.uniform(0.2, 0.5),
+            }
+        )
+    return blocks
+
+
+def build_hot_cold_workload(config: SimulationConfig) -> List[dict]:
+    """
+    Generate a deliberately bimodal workload: half the blocks are "hot"
+    (recent, frequently accessed) and half are "cold" (stale, rarely
+    accessed), with a few large/expensive-to-move blocks mixed in.
+
+    This scenario exists specifically to test whether the Adaptive
+    Importance Engine actually *discriminates* between blocks -- the
+    uniform-random workload in `build_synthetic_workload` doesn't create
+    much separation between block scores, so KEEP can dominate almost
+    everywhere even under pressure. A clear hot/cold split is what should
+    make MIGRATE/COMPRESS/EVICT show up for the cold half while KEEP
+    persists for the hot half.
+    """
+    rng = random.Random(config.random_seed)
+    blocks = []
+    for i in range(config.num_blocks):
+        is_hot = i % 2 == 0
+        size_mb = rng.uniform(4.0, 64.0)
+        if is_hot:
+            last_access_offset_s = rng.uniform(0.0, 5.0)   # accessed moments ago
+            access_count = rng.randint(25, 60)              # frequently reused
+        else:
+            last_access_offset_s = rng.uniform(300.0, 1800.0)  # idle 5-30 min
+            access_count = rng.randint(1, 3)                    # touched once or twice
+        blocks.append(
+            {
+                "block_id": f"block-{i:03d}",
+                "size_mb": size_mb,
+                "last_access_offset_s": last_access_offset_s,
+                "access_count": access_count,
                 "migration_cost_ms": size_mb * rng.uniform(0.3, 0.8),
                 "compression_benefit_mb": size_mb * rng.uniform(0.2, 0.5),
             }

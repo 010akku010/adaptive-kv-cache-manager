@@ -1,0 +1,17 @@
+scenario,policy,requests,gpu_hit_ratio,cpu_hit_ratio,miss_ratio,hit_ratio,avg_latency_ms,p50_latency_ms,p90_latency_ms,p99_latency_ms,gpu_utilization,keep,migrate,compress,evict
+low_pressure,Ours (Adaptive),146,1.0,0.0,0.0,1.0,2.0,2.0,2.0,2.0,0.3078,34,0,10,0
+low_pressure,FIFO,146,1.0,0.0,0.0,1.0,2.0,2.0,2.0,2.0,0.3529,44,0,0,0
+low_pressure,LRU,146,1.0,0.0,0.0,1.0,2.0,2.0,2.0,2.0,0.3529,44,0,0,0
+low_pressure,MTDS-static,146,1.0,0.0,0.0,1.0,2.0,2.0,2.0,2.0,0.3529,44,0,0,0
+medium_pressure,Ours (Adaptive),230,0.9043,0.0957,0.0,1.0,2.957,2.0,2.0,12.0,0.4125,39,9,30,0
+medium_pressure,FIFO,230,1.0,0.0,0.0,1.0,2.0,2.0,2.0,2.0,0.6502,78,0,0,0
+medium_pressure,LRU,230,1.0,0.0,0.0,1.0,2.0,2.0,2.0,2.0,0.6502,78,0,0,0
+medium_pressure,MTDS-static,230,1.0,0.0,0.0,1.0,2.0,2.0,2.0,2.0,0.6502,78,0,0,0
+high_pressure,Ours (Adaptive),316,0.7215,0.2785,0.0,1.0,4.785,2.0,12.0,12.0,0.4135,43,32,36,0
+high_pressure,FIFO,316,0.693,0.0,0.307,0.693,25.943,2.0,80.0,80.0,0.6929,83,0,0,28
+high_pressure,LRU,316,0.7563,0.0,0.2437,0.7563,21.006,2.0,80.0,80.0,0.6914,85,0,0,26
+high_pressure,MTDS-static,316,0.0,0.0,1.0,0.0,80.0,80.0,80.0,80.0,0.0,0,0,0,111
+hot_cold_mixed,Ours (Adaptive),570,0.8596,0.1368,0.0035,0.9965,3.642,2.0,12.0,12.0,0.4188,46,42,29,2
+hot_cold_mixed,FIFO,570,0.7509,0.0,0.2491,0.7509,21.432,2.0,80.0,80.0,0.6995,91,0,0,28
+hot_cold_mixed,LRU,570,0.9474,0.0,0.0526,0.9474,6.105,2.0,2.0,80.0,0.6894,89,0,0,30
+hot_cold_mixed,MTDS-static,570,0.0,0.0,1.0,0.0,80.0,80.0,80.0,80.0,0.0,0,0,0,119
