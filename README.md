@@ -15,20 +15,30 @@ and GPU memory pressure.
 ## Quick start
 
 ```bash
-python -m unittest discover -s tests -v   # run the tests (no dependencies needed)
-python -m src.simulator                   # end-to-end demo of our engine
-python -m src.evaluate                    # snapshot comparison (Review-1 demo)
-python -m src.experiment --seeds 3        # event-driven experiment, all workloads and policies
+python -m pip install -e ".[dev]"          # Python 3.10+; the core needs no packages
+kv-demo                                    # terminal demo: baseline vs adaptive engine, side by side
+open docs/demo/index.html                  # the same as an interactive page in the browser
+python -m unittest discover -s tests       # 218 tests, about 100 s
+python -m src.experiment --seeds 3         # event-driven experiment, all workloads
 python -m src.analysis results/full_host_starved.json   # paired statistics on saved results
 ```
 
-Requires Python 3.10+. Runs are deterministic.
+Without installing, run the same commands from the repository folder with `python -m src.demo`.
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [`docs/INSTALLATION.md`](docs/INSTALLATION.md) | Setting up and checking the installation |
+| [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md) | Running the demo and experiments, reading results, using the library |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Design, decision pipeline, data flow, platform assumptions |
+| [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Test evidence by category, acceptance criteria |
+| [`src/README.md`](src/README.md) | Module map, evaluation results and known limitations |
 
 ## Status
 
-Core decision pipeline, pressure-driven controller, baselines and an event-driven
-simulator (request traces, PCIe/recompute cost model, TTFT percentiles), a cost model
-in milliseconds and an Adaptive Weight Tuner (quality-budget feedback loop) are
-implemented, tested and evaluated on held-out seeds with paired statistics. Still in
-progress: replay of real traces, a quality (accuracy) measurement and vLLM integration. See [`src/README.md`](src/README.md) for the module map,
-current results and their known limitations.
+Complete up to, but not including, integration with a real serving engine: the decision pipeline,
+pressure-driven controller, baselines, an event-driven simulator, a millisecond cost model, an
+Adaptive Weight Tuner, held-out statistical evaluation, a demo, packaging, CI and documentation.
+Still to do: replay of real traces, a quality (accuracy) measurement and vLLM integration, all of which
+need a GPU. See [`src/README.md`](src/README.md) for results and their known limitations.

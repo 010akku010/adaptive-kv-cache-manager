@@ -1,0 +1,111 @@
+# User Manual
+
+This project is a KV cache manager for LLM serving. When a language model generates text it keeps
+a **KV cache** of everything it has processed. The cache is large and GPU memory is scarce, so a
+server must decide, for each block of cache, whether to **keep** it on the GPU, **migrate** it to
+CPU memory, **compress** it, or **evict** it (and recompute it later if it is needed again).
+This software makes that decision with a cost-benefit score and lets you measure how well it does,
+using a simulated GPU. See `docs/ARCHITECTURE.md` for how it is built.
+
+## 1. Watch the demo
+
+**In the browser.** Open `docs/demo/index.html`. Pick a scenario at the top and press Play.
+
+| Area | What it shows |
+|---|---|
+| Two panels | The same traffic handled by a baseline (LRU + offload) and by the adaptive engine. |
+| GPU / CPU bars | How full each memory tier is. |
+| "Where the blocks are" | How many cached blocks are on the GPU, on the CPU, compressed, or evicted. |
+| Counters | Cumulative migrations, compressions, evictions and requests served. |
+| Latency chart | Time to first token (TTFT) over time. Lower is better. Click or drag to jump. |
+| Decision log | The adaptive engine's latest decisions. |
+| Result table | Mean, median and 99th-percentile TTFT for the whole run. |
+
+The three scenarios are: **Uniform traffic** (every conversation equally likely to return),
+**Long documents** (a few very long conversations) and **Scarce host memory** (the CPU tier is
+small, so offloading is no longer free).
+
+**In the terminal.**
+
+```bash
+python -m src.demo                              # uniform traffic, 4x speed
+python -m src.demo --workload long_context      # choose a workload
+python -m src.demo --host-starved --speed 0     # scarce host memory, print everything at once
+python -m src.demo --json recording.json        # save the recording
+```
+
+| Option | Meaning |
+|---|---|
+| `--workload` | `uniform`, `zipf`, `bursty` or `long_context` |
+| `--seed` | Random seed (same seed, same traffic) |
+| `--duration` | Seconds of simulated traffic (default 120) |
+| `--host-starved` | Use a 512 MB CPU pool instead of 4 GB |
+| `--speed` | Playback speed; `0` prints all frames immediately |
+| `--json FILE` | Also save the recording |
+
+## 2. Run an experiment
+
+```bash
+python -m src.experiment --seeds 3                                  # 4 workloads, a few policies
+python -m src.experiment --regime host-starved --set full --seeds 5 --jobs 2 --out results/run.json
+python -m src.analysis results/run.json                             # paired statistics
+python -m src.plots results/run.json --out results/figures          # figures (needs matplotlib)
+```
+
+| Option | Meaning |
+|---|---|
+| `--workloads` | Comma-separated list, or `all` |
+| `--seeds N` | Run seeds 0 to N-1 |
+| `--regime` | `default` (4 GB CPU pool) or `host-starved` (512 MB) |
+| `--set` | `basic` (our engine and four baselines) or `full` (all 17 policies) |
+| `--jobs N` | Worker processes |
+| `--duration` | Override trace length in seconds |
+| `--out FILE` | Save raw results as JSON |
+
+A full evaluation (17 policies, 4 workloads, 5 seeds) takes about 10 minutes per regime on two cores.
+
+### How to read the results
+
+- **TTFT** is the time from a request arriving to its first token, for requests that continue an
+  existing conversation, after a warm-up period. Lower is better.
+- **GPU hit** is the share of block reads served directly from GPU memory.
+- **Recompute** is the share of reads that had to rebuild an evicted block.
+- **Compr. reads** is the share of reads served from compressed data. Compression is lossy, so
+  this is a *quality exposure*. The simulator cannot measure the accuracy cost.
+- `src.analysis` prints paired differences between policies with 95% intervals. A `*` means the
+  interval excludes zero. It also compares the tuned engine with a static baseline at equal
+  compressed-read share, which is the fair comparison.
+
+## 3. Use the library
+
+```python
+from dataclasses import replace
+from src.eventsim import EventSimulator, SimConfig
+from src.demo import ours_spec, baseline_spec
+from src.trace import WORKLOADS, generate_trace
+
+trace = generate_trace(replace(WORKLOADS["zipf"].with_seed(0), duration_s=120))
+result = EventSimulator(trace, SimConfig(cpu_pool_mb=512.0), ours_spec()).run()
+print(result.summary["reuse_ttft_mean_ms"], result.summary["compressed_read_ratio"])
+```
+
+To define your own policy, build a `PolicySpec` (see `src/policies.py`): a name and a function that
+receives a `PolicyContext` and returns an object with a `relieve()` method.
+
+### The main settings
+
+| Setting | Where | Meaning |
+|---|---|---|
+| `max_compressed_read_ratio` | `TunerConfig` | Target cap on the share of reads served compressed (the quality budget). |
+| `cpu_price_multiplier` | `MsParams` | How strongly host memory use is discouraged. 0 turns it off. |
+| `price_multiplier`, `reuse_scale`, `quality_penalty_ms` | `MsParams` | Exchange rates of the cost model (see the README). |
+| `gpu_pool_mb`, `cpu_pool_mb` | `SimConfig` | Memory pool sizes. Pools are scaled down so pressure appears quickly. |
+| `high_watermark`, `low_watermark` | `ControllerConfig` | GPU pressure at which relief starts (85%) and stops (70%). |
+
+## 4. Limits you should know about
+
+- Hardware speeds are assumed typical values for a T4-class GPU and a ~1B-parameter model, not measurements.
+- The workloads are statistical models of conversation traffic, not recorded traces.
+- Accuracy loss from compression is not measured.
+- The engine does not yet beat a simple static "compress first" baseline on every workload; the
+  README lists where it wins and where it loses.
