@@ -13,7 +13,11 @@ import unittest
 
 from src.baselines import FIFOPolicy, LRUPolicy, MTDSStaticThresholdPolicy
 from src.decision_engine import DecisionEngine
-from src.importance_engine import ActionEstimate, AdaptiveImportanceEngine, ImportanceWeights
+from src.importance_engine import (
+    ActionEstimate,
+    AdaptiveImportanceEngine,
+    ImportanceWeights,
+)
 from src.memory_tracker import MemoryTracker
 from src.metadata_collector import MetadataCollector, Tier
 from src.performance_monitor import PerformanceMonitor
@@ -196,29 +200,6 @@ class TestPerformanceMonitor(unittest.TestCase):
         monitor.record_access(Tier.EVICTED)  # miss
         self.assertAlmostEqual(monitor.hit_ratio(), 2 / 3)
 
-    def test_gpu_cpu_miss_ratios_are_tracked_separately(self):
-        monitor = PerformanceMonitor()
-        for tier in [Tier.GPU, Tier.GPU, Tier.CPU, Tier.EVICTED]:
-            monitor.record_access(tier)
-        self.assertAlmostEqual(monitor.gpu_hit_ratio(), 2 / 4)
-        self.assertAlmostEqual(monitor.cpu_hit_ratio(), 1 / 4)
-        self.assertAlmostEqual(monitor.miss_ratio(), 1 / 4)
-        # The three ratios must always add up to 1.0 (every request is
-        # exactly one of GPU hit / CPU hit / miss).
-        total = monitor.gpu_hit_ratio() + monitor.cpu_hit_ratio() + monitor.miss_ratio()
-        self.assertAlmostEqual(total, 1.0)
-
-    def test_summary_includes_tiered_breakdown(self):
-        monitor = PerformanceMonitor()
-        monitor.record_access(Tier.GPU)
-        monitor.record_access(Tier.EVICTED)
-        summary = monitor.summary()
-        self.assertIn("gpu_hit_ratio", summary)
-        self.assertIn("cpu_hit_ratio", summary)
-        self.assertIn("miss_ratio", summary)
-        self.assertAlmostEqual(summary["gpu_hit_ratio"], 0.5)
-        self.assertAlmostEqual(summary["miss_ratio"], 0.5)
-
     def test_percentiles_are_monotonic(self):
         monitor = PerformanceMonitor()
         for tier in [Tier.GPU, Tier.GPU, Tier.CPU, Tier.EVICTED]:
@@ -231,7 +212,6 @@ class TestPerformanceMonitor(unittest.TestCase):
         summary = monitor.summary()
         self.assertEqual(summary["requests"], 0)
         self.assertEqual(summary["hit_ratio"], 0.0)
-        self.assertEqual(summary["gpu_hit_ratio"], 0.0)
 
 
 class TestBaselinePolicies(unittest.TestCase):

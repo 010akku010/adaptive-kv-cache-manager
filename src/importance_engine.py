@@ -32,8 +32,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict
+from typing import Dict, Optional
 
+from src.clock import Clock, SystemClock
 from src.metadata_collector import KVBlock
 
 
@@ -76,19 +77,18 @@ class AdaptiveImportanceEngine:
         recompute_penalty_scale: float = 1.0,
         quality_loss_scale: float = 0.5,
         base_compress_cost: float = 0.05,
-        recompute_base_risk: float = 0.42,
         reference_block_mb: float = 32.0,
+        clock: Optional[Clock] = None,
     ) -> None:
         self.weights = weights if weights is not None else ImportanceWeights()
+        # Injected clock: recency is computed against this, not time.time(),
+        # so simulation runs are reproducible.
+        self.clock: Clock = clock if clock is not None else SystemClock()
         self.recency_half_life_s = recency_half_life_s
         self.frequency_scale = frequency_scale
         self.recompute_penalty_scale = recompute_penalty_scale
         self.quality_loss_scale = quality_loss_scale
         self.base_compress_cost = base_compress_cost
-        # Fixed baseline recompute risk added to EVICT's cost regardless
-        # of the block's current importance score -- see the EVICT
-        # comment in compute_action_values for why this exists.
-        self.recompute_base_risk = recompute_base_risk
         # Blocks are sized relative to this reference rather than to total
         # GPU capacity: normalizing by capacity makes any single block's
         # freed-memory benefit vanishingly small (a 50MB block out of a
@@ -111,7 +111,7 @@ class AdaptiveImportanceEngine:
         Chosen over a raw age value because it needs no dataset-wide max
         to stay bounded -- important for an online, per-block score.
         """
-        age = block.age_seconds()
+        age = block.age_seconds(self.clock.now())
         return math.exp(-age / self.recency_half_life_s)
 
     def frequency_score(self, block: KVBlock) -> float:
@@ -135,6 +135,15 @@ class AdaptiveImportanceEngine:
         raw = w.recency * self.recency_score(block) + w.frequency * self.frequency_score(block)
         return raw / total_weight
 
+    def victim_score(self, block: KVBlock) -> float:
+        """
+        Ranking key used by the pressure-driven controller: how much
+        keep-worth each MB of this block holds (importance per MB). The
+        block with the LOWEST score is shed first. Subclasses with a
+        richer cost model (see ``costmodel.MsImportanceEngine``) override it.
+        """
+        return self.compute_importance(block) / max(block.size_mb, 1e-6)
+
     # ------------------------------------------------------------------
     # Per-action benefit/cost estimation
     # ------------------------------------------------------------------
@@ -154,6 +163,7 @@ class AdaptiveImportanceEngine:
 
         Returns:
             A dict mapping action name -> ActionEstimate(benefit, cost).
+            ``COMPRESS`` is omitted for blocks that are already compressed.
         """
         importance = self.compute_importance(block)
         w = self.weights
@@ -182,48 +192,33 @@ class AdaptiveImportanceEngine:
         )
 
         # COMPRESS: benefit is the memory freed by shrinking the block in
-        # place, PLUS a retention bonus -- unlike MIGRATE/EVICT, a
-        # compressed block stays on GPU with near-instant access, so it's
-        # specifically the right call for a block that is still somewhat
-        # important but doesn't need its full, uncompressed footprint.
-        # (Tuning note: an earlier version of this formula had no
-        # retention bonus and a heavier quality-loss cost, which made
-        # COMPRESS mathematically dominated by EVICT for every block in
-        # preliminary Review 1 testing -- see reports/REVIEW1_RESULTS.md.
-        # The retention bonus and lighter quality-loss term below fix
-        # that: COMPRESS now wins specifically in the band EVICT
-        # shouldn't touch -- moderately important blocks under pressure.)
-        compress_benefit_ratio = (
-            block.compression_benefit_mb / self.reference_block_mb
-            if self.reference_block_mb > 0 else 0.0
-        )
-        compress = ActionEstimate(
-            benefit=(w.compression_benefit * compress_benefit_ratio * (0.5 + 0.5 * gpu_pressure))
-            + (0.35 * importance),
-            cost=self.base_compress_cost + (self.quality_loss_scale * 0.4 * importance),
-        )
+        # place; cost is a fixed processing overhead plus a quality-loss
+        # penalty that scales with how important (hot) the block is.
+        # A block is compressed at most once: repeated lossy compression
+        # compounds quality loss, so COMPRESS is simply not a candidate for
+        # an already-compressed block.
+        compress = None
+        if not block.compressed:
+            compress = ActionEstimate(
+                benefit=w.compression_benefit
+                * (block.compression_benefit_mb / self.reference_block_mb if self.reference_block_mb > 0 else 0.0)
+                * (0.5 + 0.5 * gpu_pressure),
+                cost=self.base_compress_cost + (self.quality_loss_scale * importance),
+            )
 
         # EVICT: benefit is the full memory freed -- slightly more than
         # MIGRATE since there is no ongoing CPU-tier footprint; cost is
-        # the recompute penalty. Unlike the original formula, this cost
-        # is NOT purely proportional to importance: even a currently-cold
-        # block carries a fixed recompute risk, because eviction forces a
-        # full recompute (~40x GPU latency, per PerformanceMonitor) if
-        # that block is requested again -- "cold right now" is not the
-        # same guarantee as "never needed again". `recompute_base_risk`
-        # makes that fixed risk explicit instead of letting importance
-        # alone gate the cost to near-zero for merely-quiet blocks.
+        # the recompute penalty, proportional to importance, since
+        # evicting a hot block means recomputing it later.
         evict = ActionEstimate(
-            benefit=1.05 * w.gpu_pressure * gpu_pressure * size_factor,
-            cost=self.recompute_penalty_scale * (self.recompute_base_risk + importance),
+            benefit=1.2 * w.gpu_pressure * gpu_pressure * size_factor,
+            cost=self.recompute_penalty_scale * importance,
         )
 
-        return {
-            "KEEP": keep,
-            "MIGRATE": migrate,
-            "COMPRESS": compress,
-            "EVICT": evict,
-        }
+        values = {"KEEP": keep, "MIGRATE": migrate, "EVICT": evict}
+        if compress is not None:
+            values["COMPRESS"] = compress
+        return values
 
     # ------------------------------------------------------------------
     # Helpers

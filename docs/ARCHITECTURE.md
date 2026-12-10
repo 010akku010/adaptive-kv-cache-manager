@@ -1,0 +1,111 @@
+# System Architecture
+
+## Overview
+
+The system has two halves. The **manager** decides what to do with each block of KV cache. The
+**simulator** replays request traffic against a manager so its decisions can be measured. The
+manager contains no simulator code, so the same decision modules can later be attached to a real
+serving engine.
+
+```mermaid
+flowchart LR
+    T[Trace generator<br/>trace.py] --> S[Event simulator<br/>eventsim.py]
+    H[Hardware profile<br/>hardware.py] --> S
+    S -- reads, writes, tick --> P[Policy<br/>policies.py]
+    P --> C[Controller<br/>controller.py]
+    C --> I[Importance + cost model<br/>importance_engine.py, costmodel.py]
+    I --> D[Decision engine<br/>decision_engine.py]
+    D --> M[Placement manager<br/>placement.py]
+    M --> R[(Memory tracker<br/>memory_tracker.py)]
+    M --> B[(Block metadata<br/>metadata_collector.py)]
+    S -- signals --> U[Adaptive weight tuner<br/>tuner.py]
+    U -- adjusts --> I
+    U -- adjusts --> C
+    S --> X[Metrics<br/>metrics.py]
+    X --> A[Analysis and plots<br/>analysis.py, plots.py]
+    X --> E[Demo recorder<br/>demo.py]
+```
+
+## The decision pipeline
+
+Every 100 ms of simulated time the controller checks GPU pressure (used / capacity).
+
+1. **Trigger.** Relief starts when pressure passes the high watermark (85%) and stops at the low
+   watermark (70%). The gap prevents flip-flopping.
+2. **Choose victims.** Blocks are ranked by *relief cost per MB* (the cheapest way to free each
+   megabyte) in a heap. Pinned blocks, those being read by a running request, are never touched.
+3. **Score each action.** For one block, every action has a cost and a benefit in milliseconds:
+
+   | Action | Cost (expected future delay) |
+   |---|---|
+   | KEEP | 0 |
+   | MIGRATE | expected reads × swap-in time, plus a price for the host memory it uses |
+   | COMPRESS | expected reads × (decompression time + quality penalty) |
+   | EVICT | expected reads × recompute time |
+
+   The **benefit** of an action is the memory it frees, valued at a *shadow price* that grows with the
+   square of GPU pressure. **Net Utility = Benefit − Cost.** Expected reads come from a recency and
+   frequency score.
+4. **Decide.** The decision engine picks the action with the highest Net Utility.
+5. **Execute.** The placement manager moves the block, updates the memory tracker atomically, and falls
+   back safely when an action is impossible (host full, already compressed, pinned).
+
+## Adaptive weight tuner
+
+A feedback loop that runs every 10 s of simulated time and reads counters from the simulator
+(compressed-read share, recompute share, GPU hit rate, out-of-memory events). It raises or lowers the
+quality penalty to keep the compressed-read share near a configured budget, and moves the
+watermarks when the system is thrashing. Bounds on every output prevent runaway behaviour
+(anti-windup).
+
+## Data flow of one request
+
+```mermaid
+sequenceDiagram
+    participant R as Request
+    participant S as Simulator
+    participant G as GPU tier
+    participant C as CPU tier
+    R->>S: arrives (conversation id, new tokens)
+    S->>S: pin the conversation's blocks
+    loop each existing block
+        alt on GPU
+            S->>G: read (add decompress time if compressed)
+        else on CPU
+            S->>C: swap in over PCIe, or recompute if cheaper
+        else evicted
+            S->>S: recompute from tokens
+        end
+    end
+    S->>G: allocate blocks for new tokens (force-evict if full)
+    S-->>R: TTFT = overhead + prefill + block access time
+    Note over S: blocks unpinned when the request completes
+```
+
+## Modules
+
+| Layer | Modules |
+|---|---|
+| Core model | `metadata_collector.py` (block records, tiers), `memory_tracker.py` (capacity accounting), `clock.py` |
+| Scoring and decisions | `importance_engine.py` (v1 score), `costmodel.py` (millisecond model), `decision_engine.py` |
+| Control | `controller.py`, `placement.py`, `tuner.py`, `signals.py` |
+| Policies | `policies.py` (ours, the ladder, FIFO, LRU, LRU+offload, MTDS-style), `baselines.py` |
+| Simulation | `hardware.py`, `trace.py`, `eventsim.py`, `metrics.py` |
+| Evaluation | `experiment.py`, `analysis.py`, `plots.py` |
+| Demo | `demo.py`, `demo_page.py`, `docs/demo/` |
+
+## Platform assumptions (hardware documentation)
+
+There is no physical hardware in this phase. The platform is a model, defined in `hardware.py`:
+
+| Quantity | Value | Basis |
+|---|---|---|
+| GPU class | NVIDIA T4-like | Typical entry-level inference GPU |
+| Model | ~1B parameters | Sets the KV bytes per token |
+| PCIe transfer | 12 GB/s effective, plus a fixed setup cost per transfer | Assumed typical value, not measured |
+| Recompute | tokens / 6,000 tokens per second prefill throughput | Assumed typical value, not measured |
+| Compression | removes 50% of a block's size; dequantisation costs 0.05 ms per MB | Assumed (8-bit style quantisation) |
+| Block size | 16 tokens | vLLM's default |
+| Memory pools | 1 GB GPU, 4 GB (or 512 MB) CPU | Scaled down so pressure appears quickly |
+
+These values must be calibrated on real hardware during integration.
