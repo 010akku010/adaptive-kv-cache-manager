@@ -215,8 +215,8 @@ class ReplayConfig:
     duration_s: float = 400.0
     # Load is set so the replay stresses the modelled GPU as much as the synthetic workloads do:
     # real replies are ~5x longer (~330 vs 64 tokens), so contexts grow far faster. At 2 req/s
-    # over 80 sessions the KV of conversations touched in the last minute averages ~3.1 GB (seeds
-    # 0-2), the same as the "zipf" workload, and the mean gap between turns of one conversation
+    # over 80 sessions the KV of conversations touched in the last minute averages ~2.9 GB (seeds
+    # 0-4), comparable to the "zipf" workload's ~3.2 GB, and the mean gap between turns of one conversation
     # (80 / 2 = 40 s) equals the synthetic one (200 / 5). At 5 req/s / 200 sessions it is ~7 GB,
     # every policy recomputes >90% of reads and the comparison says nothing.
     target_rate: float = 2.0  # mean requests/s after time scaling

@@ -42,7 +42,11 @@ MAX_ACTIONS_PER_SECOND = 6  # logged decisions per simulated second (keeps expor
 
 
 def ours_spec() -> PolicySpec:
-    """The full engine as shipped: ms cost model + host price + quality-budget tuner."""
+    """
+    The engine configuration the demo shows: ms cost model + host-memory price + quality-budget
+    tuner (budget 0.4). The host price is an ablation in the final evaluation: it helps on synthetic
+    traffic with plentiful host memory and hurts on the real traces (src/README.md).
+    """
     return ms_adaptive_spec(
         "Ours",
         params=MsParams(cpu_price_multiplier=2.0),

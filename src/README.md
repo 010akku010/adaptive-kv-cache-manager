@@ -1,9 +1,10 @@
 # Adaptive Multi-Tier KV Cache Manager — Core Modules
 
 Implementation status: foundation hardening (Step 1), the event-driven simulator
-(Step 2) and the millisecond cost model plus Adaptive Weight Tuner (Step 3) are
-complete and evaluated on held-out seeds. Real-trace replay and vLLM integration
-are still to come.
+(Step 2), the millisecond cost model plus Adaptive Weight Tuner (Step 3) and the
+replay of real traces are complete and evaluated on held-out seeds. The real-hardware
+package (`src/gpu/`) is tested on CPU; its GPU runs are pending. vLLM integration is
+future work.
 
 ## Modules in this package
 
@@ -143,8 +144,8 @@ memory, every action has a **cost** (expected future delay, ms) and a **benefit*
 expected_reads = reuse_scale × importance                  (importance from recency + frequency)
 cost(EVICT)    = expected_reads × recompute_ms
 cost(MIGRATE)  = expected_reads × swap_in_ms               (only offered if the CPU has room)
-cost(COMPRESS) = expected_reads × (decompress_ms + quality_penalty_ms)
                + host_price × MB                           (host memory is contended too; ablatable)
+cost(COMPRESS) = expected_reads × (decompress_ms + quality_penalty_ms)
 benefit(a)     = price(GPU pressure) × MB freed by a       price = pressure² × recompute_ms/MB × multiplier
 Net Utility    = benefit − cost                             (KEEP is the zero point)
 ```
@@ -177,11 +178,15 @@ deployment would have (`signals.py`), never on the evaluation metrics:
    chosen, so a larger value only winds the loop up (compression is sticky; blocks stay
    lossy until evicted).
 2. **Shedding watermarks.** Forced evictions or out-of-memory events lower both
-   watermarks; quiet windows relax them back. *In our experiments this almost never
-   triggers*, so it has no measurable effect.
+   watermarks; quiet windows relax them back. *In our experiments it triggers rarely*:
+   never on `zipf` or `uniform`, in a few 10 s windows on `bursty`, `long_context` and the
+   real traces (where blocks occasionally cannot get GPU room). Its effect is small: with a
+   budget of 1.0, where the quality rule never binds, the tuned engine differs from the
+   static one by at most 2.9 ms per seed.
 3. **Recency time constant** (off by default). A static sweep showed the time constant
-   is a weak lever (GPU hit ratio moves ~3 points, latency ~2%), and our first rule
-   for it pointed the wrong way, so it ships disabled.
+   is a weak lever: from 5 s to 120 s (tuning seeds 100-101, host-starved) the GPU hit ratio
+   moves 1-1.5 points, and mean latency 2% on `uniform` and 5% on `zipf`, where longer time
+   constants also compress more. Our first rule for it pointed the wrong way, so it ships disabled.
 
 Design history worth knowing (it is all in the git log and shaped the final design):
 a first tuner version tried to adapt `reuse_scale` and the watermarks from recompute and
@@ -243,7 +248,7 @@ excludes zero (`python -m src.analysis`).
    significantly faster than `LRU+offload` on all four workloads (−15 to −70 ms), than
    MTDS-style, and than the first-generation engine (Ours-v1: −15 to −65 ms). It is the
    first version in which COMPRESS is ever chosen.
-3. **That gain is bought with accuracy we cannot measure.** Ours-ms serves 40-67% of reads
+3. **That gain is bought with accuracy we cannot measure.** Ours-ms serves 21-67% of reads
    from compressed data. The simulator has no accuracy model, so `quality_penalty_ms`
    is the only place that cost enters; at penalties of about 2 ms or more compression is
    never chosen and the gain disappears (it falls back to `LRU+offload`). A real quality
@@ -262,22 +267,25 @@ excludes zero (`python -m src.analysis`).
 6. **With plentiful host memory the engine without a host price compresses nothing and ties
    `LRU+offload`; the host price fixes most of that.** With it, `Ours-ms+host+tuner b=0.2`
    is significantly faster than `LRU+offload` on `uniform` (−18 ms) and `long_context`
-   (−27 ms), and at equal exposure it is within about 1-3% of the static ladder there. It
-   does **not** close the gap on `zipf` and `bursty`: there it is still about 3-4 ms (35-45%)
+   (−27 ms), and at equal exposure it is within 3.5% of the static ladder there. It
+   does **not** close the gap on `zipf` and `bursty`: there it is still 3.5-4.4 ms (35-46%)
    slower than the ladder at equal exposure. Our diagnosis is that the ladder keeps *cold*
    blocks compressed on the GPU instead of moving them, which the per-block cost model does
    not capture; we have not yet tested that. In the host-starved regime the host price is a
-   mixed bag (better on `long_context`, −14 ms vs the ladder; about equal elsewhere), so it
-   remains an ablation rather than the default. The multiplier was chosen on tuning seeds;
+   mixed bag versus the ladder at equal exposure (faster on `long_context`, −14 to −7 ms;
+   within 0.5% on `uniform`; from 7% faster to 5% slower on `zipf`; 14-17% slower on
+   `bursty`), so it remains an ablation rather than the default. The multiplier was chosen on tuning seeds;
    the held-out numbers above are a fair test of it.
 7. **The tuner's contribution is the quality budget, not extra speed.** With a budget of 1.0
-   it never binds and equals the static engine. The watermark mechanism never triggered.
+   the quality rule never binds and the tuned engine matches the static one to within 2.9 ms
+   per seed (the difference comes from the watermark rule, which fires in a few windows).
 
 ## Real-trace evaluation (ShareGPT conversations on BurstGPT timing)
 
 The same 17 policies, held-out seeds 0-4 (each seed replays a different period of the BurstGPT
 log and a different sample of conversations), 400 s traces, modelled T4 + ~1B model. Load: 2 req/s
-over 80 active conversations, which gives the same active working set as `zipf` (~3.1 GB; see
+over 80 active conversations, which gives an active working set comparable to `zipf` (2.9 GB vs
+3.2 GB: KV of conversations used in the previous minute, mean after warm-up over seeds 0-4; see
 `realtrace.py`). Raw data: `results/full_real_*.json`; statistics: `results/analysis_real.txt`.
 
 Real traffic is harder than the synthetic workloads: replies average ~330 tokens (synthetic: 64), so
@@ -289,7 +297,7 @@ contexts grow ~8x faster, and recomputation dominates when host memory is scarce
 | LRU+offload | 85.8 ± 6.7 | 0.00 | 206.9 ± 25.7 | 0.00 |
 | MTDS-style | 90.3 ± 6.4 | 0.00 | 218.1 ± 24.2 | 0.00 |
 | Ours-v1 | 87.3 ± 8.2 | 0.00 | 207.5 ± 25.5 | 0.00 |
-| Ladder 0.25 | 78.0 ± 6.3 | 0.36 | 188.3 ± 22.5 | 0.19 |
+| Ladder 0.25 | 78.0 ± 6.3 | 0.36 | 188.3 ± 22.5 | 0.18 |
 | Ladder 1 | 74.4 ± 5.1 | 0.96 | 164.8 ± 25.8 | 0.47 |
 | Ours-ms | 85.9 ± 6.4 | 0.00 | 193.3 ± 29.2 | 0.14 |
 | Ours-ms+tuner b=0.2 | 86.0 ± 6.6 | 0.00 | 196.6 ± 28.4 | 0.11 |
@@ -301,7 +309,7 @@ What the real traces show (paired 95% intervals, `*` = excludes zero):
    than `LRU+offload` (−13.6 ± 6.3 ms*), `MTDS-style` (−24.8 ± 8.3 ms*) and Ours-v1 (−14.3 ± 7.0 ms*).
    The effect is smaller than on synthetic traffic (about 7% vs 12-39%).
 2. **At equal compressed-read exposure the tuned engine only ties the static ladder** (within
-   0.1-1.1% at every budget, host-starved). It is not better at choosing *which* blocks to compress
+   0.1-0.6%, i.e. 0.3-1.1 ms, at every budget, host-starved). It is not better at choosing *which* blocks to compress
    on real traffic; its value is holding a stated quality budget.
 3. **With plentiful host memory the engine again compresses nothing and ties `LRU+offload`**
    (+0.07 ± 0.84 ms); the ladder is faster (−7.8 ms vs Ours-ms*) by serving ≥ 36% of reads compressed.
@@ -322,7 +330,21 @@ What the real traces show (paired 95% intervals, `*` = excludes zero):
 - Five seeds per cell give wide intervals; effects of a few percent should not be trusted.
 - Memory freed by MIGRATE becomes available immediately (real systems free it when
   the device-to-host copy finishes); offload time is tracked but kept off the request path.
-- Recomputing a block costs `tokens / prefill throughput` regardless of position.
+- Recomputing a block costs `tokens / prefill throughput` regardless of position. This is the
+  amortised cost of recomputing many blocks in one forward pass; a single missing block on a real
+  GPU costs at least one forward pass (about the 10 ms assumed per decode step), so the assumed
+  2.67 ms per block favours recomputation when few blocks are missing. `src/gpu/calibrate.py`
+  measures the per-block cost.
+- A request keeps its blocks pinned until its reply is fully decoded (10 ms per output token). On
+  the real traces, whose replies average ~330 tokens, the 1 GB GPU pool is often full of pinned
+  blocks: for most policies 11-12.5% of block reads are served without being cached
+  (`oom_events`); only heavy compressors see fewer (down to 2.6% for `Ladder 1`). The synthetic
+  workloads stay at or below about 1%.
+- `MTDS-style` re-implements only MTDS's two-level eviction (utilization thresholds 0.01 and 0.1,
+  the paper's example values; levels 75% and 90% are our choice). With 60-200
+  conversations in play, most blocks' request shares fall below 0.01, so it moves many blocks off the GPU
+  at once: its mean GPU use is 0.49-0.72, against 0.75-0.77 for `LRU+offload`. It is therefore a
+  weaker baseline than `LRU+offload`, and it is not the full MTDS system.
 - All blocks are the same size; pools are scaled down (1 GB GPU / 4 GB CPU) so the
   *ratio* of working set to GPU memory creates pressure while runs stay fast.
 - Bandwidth and throughput values are **assumed typical figures, not measurements**

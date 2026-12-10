@@ -7,10 +7,12 @@ When an LLM generates text it keeps a **KV cache** of everything processed so
 far. That cache is large and GPU memory is scarce, so when the GPU fills up a
 server must decide, per block of cache, whether to **keep** it, **migrate** it to
 CPU memory, **compress** it, or **evict** it (and recompute it later if needed).
-Static-threshold systems apply one fixed rule to every block. This project
-instead scores each block and chooses the action with the best **Net Utility =
-Benefit − Cost**, using recency, frequency, migration cost, compression benefit
-and GPU memory pressure.
+Classical policies such as LRU apply one fixed rule to every block, and tiered
+systems such as MTDS (the project's base paper) use thresholds set in advance and
+never compress. This project instead prices each action for each block in
+milliseconds and chooses the one with the best **Net Utility = Benefit − Cost**,
+using recency, frequency, migration cost, compression benefit and GPU memory
+pressure.
 
 ## Quick start
 
@@ -18,7 +20,7 @@ and GPU memory pressure.
 python -m pip install -e ".[dev]"          # Python 3.10+; the core needs no packages
 kv-demo                                    # terminal demo: baseline vs adaptive engine, side by side
 open docs/demo/index.html                  # the same as an interactive page in the browser
-python -m unittest discover -s tests       # 251 tests, about 2 min (16 need torch, skipped without it)
+python -m unittest discover -s tests       # 251 tests, 2-6 min depending on the machine (16 need torch, skipped without it)
 python -m src.experiment --seeds 3         # event-driven experiment, all synthetic workloads
 python -m src.experiment --workloads real --seeds 3     # replay of real traces (ShareGPT + BurstGPT)
 python -m src.analysis results/full_host_starved.json   # paired statistics on saved results

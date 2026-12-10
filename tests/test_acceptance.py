@@ -59,6 +59,8 @@ class TestAcceptance(unittest.TestCase):
         self.assertLess(exposure(0.1), exposure(1.0))
 
     def test_AC6_no_request_fails_for_lack_of_memory(self):
+        # Short runs with plentiful host memory only: 400 s runs on bursty, long_context and the real
+        # traces do have OOM events (blocks served uncached because the GPU is full of pinned blocks).
         for workload in ("uniform", "bursty"):
             self.assertEqual(ttft(workload, ours_spec(), 0, DEFAULT)["oom_events"], 0, workload)
 

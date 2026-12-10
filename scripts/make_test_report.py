@@ -5,7 +5,7 @@ Every test is assigned to one of the categories the Review 2 guidelines ask for 
 functional, stress, performance, acceptance) by the table below, so the report shows evidence per category.
 
 Usage:
-    python scripts/make_test_report.py            # runs everything (about 2 minutes)
+    python scripts/make_test_report.py            # runs everything (2-6 minutes depending on the machine)
 """
 
 from __future__ import annotations
@@ -48,6 +48,14 @@ DESCRIPTION = {
     "Performance": "Wall-clock budgets that catch a quadratic slow-down.",
     "Acceptance": "The project's headline claims (AC1-AC6) checked end to end.",
 }
+
+
+def os_name() -> str:
+    """Operating system name; Python reports Windows 11 as release "10", so use the build number."""
+    if platform.system() == "Windows":
+        build = int(platform.version().split(".")[-1]) if platform.version().split(".")[-1].isdigit() else 0
+        return "Windows 11" if build >= 22000 else f"Windows {platform.release()}"
+    return f"{platform.system()} {platform.release()}"
 
 
 def category(test_id: str) -> str:
@@ -113,7 +121,7 @@ def main() -> int:
         "# Test Report",
         "",
         f"Generated {date.today().isoformat()} by `scripts/make_test_report.py`. "
-        f"Python {platform.python_version()}, {platform.system()} {platform.release()}, "
+        f"Python {platform.python_version()}, {os_name()}, "
         f"{os.cpu_count()} CPU cores. All runs are deterministic (fixed seeds).",
         "",
         "## Summary",
@@ -144,10 +152,12 @@ def main() -> int:
     ac = {
         "AC1": "Using the host tier beats eviction-only policies (FIFO, LRU) by more than 3x on zipf traffic",
         "AC2": "The adaptive engine beats LRU+offload on zipf traffic when host memory is scarce (2 of 2 seeds)",
-        "AC3": "With plentiful host memory the engine is at least 15% faster than LRU+offload on uniform traffic",
-        "AC4": "Tail latency (P99 TTFT) improves, not only the mean",
+        "AC3": "With plentiful host memory the demo engine (with the host-memory price) is at least 15% faster "
+        "than LRU+offload on uniform traffic",
+        "AC4": "Tail latency (P99 TTFT) improves, not only the mean (uniform traffic, one seed)",
         "AC5": "A smaller quality budget leads to less compressed reading",
-        "AC6": "No request fails for lack of memory (zero OOM events)",
+        "AC6": "No block goes uncached for lack of GPU room (zero OOM events) on short uniform and bursty runs "
+        "with plentiful host memory; longer runs do have OOM events (see `src/README.md`)",
     }
     outcomes = {r[0].split("test_")[-1][:3]: r[1] for r in result.rows if "test_acceptance" in r[0]}
     for key, text in ac.items():
@@ -168,8 +178,10 @@ def main() -> int:
         "",
         "## Not covered",
         "",
-        "- No accuracy or quality measurement: the simulator has no model of compression error.",
-        "- No test against a real inference engine or real GPU (planned for the integration phase).",
+        "- The simulator has no model of compression error. `src/gpu/quality.py` measures it, and is tested on "
+        "CPU with a tiny local model only.",
+        "- The real-model engine is tested on CPU with a tiny local model; nothing is tested on a GPU or with a "
+        "full-size model (that is the pending GPU phase).",
         "- Wall-clock budgets are generous so they do not fail on slow CI machines; they are not benchmarks.",
         "",
     ]

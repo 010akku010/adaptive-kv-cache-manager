@@ -2,6 +2,16 @@
 
 **Adaptive Multi-Tier KV Cache Manager**
 
+> **Historical record, superseded.** These numbers come from the Review 1 snapshot harness at
+> commit `41b5462` and reproduce exactly there (`git checkout 41b5462 && python -m src.evaluate
+> --csv results.csv`); the current code no longer has `src/scenarios.py` or the `--csv/--charts`
+> options. The harness used a flat 2/12/80 ms latency model and replayed accesses derived from
+> the engine's own `access_count`, so its numbers should not be quoted as evidence. Its
+> "MTDS-static" baseline applied one action to *every* block, which is not what MTDS does (MTDS
+> evicts per entry by utilization threshold); the "catastrophic failure" of MTDS below is a
+> property of that stand-in, not of MTDS. The final evaluation, with a closer `MTDS-style`
+> re-implementation, held-out seeds and real traces, is in [`src/README.md`](../src/README.md).
+
 This document is the evidence base for the Review 1 "Preliminary Results"
 slide. All numbers come from
 `python -m src.evaluate --csv reports/results.csv --charts`, run against

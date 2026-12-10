@@ -20,5 +20,7 @@ python scripts/fetch_traces.py
   2025. doi:10.1145/3711896.3737413. <https://github.com/HPMLL/BurstGPT>. Licence: CC-BY-4.0.
 - **ShareGPT** (Vicuna release): conversations shared by ChatGPT users via sharegpt.com, as
   collected for Vicuna (Chiang et al., 2023).
-  <https://huggingface.co/datasets/anon8231489123/ShareGPT_Vicuna_unfiltered>. Only per-turn token
-  counts are kept here; no conversation text is redistributed.
+  <https://huggingface.co/datasets/anon8231489123/ShareGPT_Vicuna_unfiltered>. Licence: the dataset
+  card states Apache-2.0; the conversations themselves are user-shared ChatGPT output, whose terms
+  the card does not settle. Only per-turn token counts are kept here; no conversation text is
+  redistributed.

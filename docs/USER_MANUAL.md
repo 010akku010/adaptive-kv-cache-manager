@@ -67,8 +67,11 @@ A full evaluation (17 policies, 4 workloads, 5 seeds) takes about 10 minutes per
 
 **The `real` workload** replays real ShareGPT conversations (turn counts and prompt/reply lengths)
 arriving on the timing of a real BurstGPT request log; each seed replays a different period of that
-log. Its load is set so the active working set matches the `zipf` workload (see
-`src/realtrace.py`). The data is in `data/real/` (see its README for sources and licences).
+log. Its load is set so the active working set is comparable to the `zipf` workload's
+(2.9 GB vs 3.2 GB; see `src/realtrace.py`). Because real contexts grow fast, for most
+policies 11-12.5% of block reads find the GPU full of blocks pinned by running requests and
+are served without being cached (fewer for policies that compress heavily). The data is in
+`data/real/` (see its README for sources and licences).
 
 ## 2a. Run on real hardware
 
