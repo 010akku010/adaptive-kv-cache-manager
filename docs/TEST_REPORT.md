@@ -1,39 +1,41 @@
 # Test Report
 
-Generated 2026-10-24 by `scripts/make_test_report.py`. Python 3.13.16, Linux 6.18.44-fc-v153, 2 CPU cores. All runs are deterministic (fixed seeds).
+Generated 2026-12-10 by `scripts/make_test_report.py`. Python 3.10.11, Windows 10, 8 CPU cores. All runs are deterministic (fixed seeds).
 
 ## Summary
 
-**218 tests, 218 passed, 0 failed, 0 skipped, in 102 s.**
+**251 tests, 251 passed, 0 failed, 0 skipped, in 260 s.**
 
 | Category | What it checks | Tests | Passed | Failed | Skipped | Time (s) |
 |---|---|---:|---:|---:|---:|---:|
-| Unit | One module in isolation, with hand-computed expected values. | 145 | 145 | 0 | 0 | 34.9 |
-| Integration | Several modules wired together: controller + tracker + placement, the event simulator, the evaluation harness. | 48 | 48 | 0 | 0 | 17.7 |
-| Functional | The user-facing demo: recording, replay and export behave as documented. | 12 | 12 | 0 | 0 | 2.9 |
-| Stress | Heavy load, tiny memory pools and bursty traffic; the simulator's invariants must still hold. | 5 | 5 | 0 | 0 | 34.8 |
-| Performance | Wall-clock budgets that catch a quadratic slow-down. | 2 | 2 | 0 | 0 | 1.1 |
-| Acceptance | The project's headline claims (AC1-AC6) checked end to end. | 6 | 6 | 0 | 0 | 10.2 |
+| Unit | One module in isolation, with hand-computed expected values. | 145 | 145 | 0 | 0 | 106.0 |
+| Integration | Several modules wired together: controller + tracker + placement, the event simulator, the evaluation harness, real-trace replay, and the real-tensor engine (a tiny local model on CPU; its next-token output must equal the uncached model's). | 81 | 81 | 0 | 0 | 47.2 |
+| Functional | The user-facing demo: recording, replay and export behave as documented. | 12 | 12 | 0 | 0 | 7.4 |
+| Stress | Heavy load, tiny memory pools and bursty traffic; the simulator's invariants must still hold. | 5 | 5 | 0 | 0 | 66.4 |
+| Performance | Wall-clock budgets that catch a quadratic slow-down. | 2 | 2 | 0 | 0 | 2.8 |
+| Acceptance | The project's headline claims (AC1-AC6) checked end to end. | 6 | 6 | 0 | 0 | 28.1 |
 
 ## By test module
 
 | Module | Category | Tests | Passed | Time (s) |
 |---|---|---:|---:|---:|
-| `test_acceptance` | Acceptance | 6 | 6 | 10.2 |
+| `test_acceptance` | Acceptance | 6 | 6 | 28.1 |
 | `test_analysis` | Unit | 16 | 16 | 0.0 |
 | `test_clock` | Unit | 7 | 7 | 0.0 |
 | `test_controller` | Integration | 16 | 16 | 0.0 |
 | `test_core_modules` | Unit | 26 | 26 | 0.0 |
 | `test_costmodel` | Unit | 24 | 24 | 0.0 |
-| `test_demo` | Functional | 12 | 12 | 2.9 |
-| `test_evaluate_harness` | Integration | 12 | 12 | 0.0 |
-| `test_eventsim` | Integration | 20 | 20 | 17.6 |
+| `test_demo` | Functional | 12 | 12 | 7.4 |
+| `test_evaluate_harness` | Integration | 12 | 12 | 0.1 |
+| `test_eventsim` | Integration | 20 | 20 | 38.2 |
+| `test_gpu` | Integration | 16 | 16 | 1.2 |
 | `test_memory_capacity` | Unit | 7 | 7 | 0.0 |
 | `test_placement` | Unit | 9 | 9 | 0.0 |
-| `test_plots` | Unit | 1 | 1 | 0.7 |
-| `test_stress` | Stress + Performance | 7 | 7 | 35.9 |
-| `test_trace_hardware_metrics` | Unit | 22 | 22 | 0.3 |
-| `test_tuner` | Unit | 33 | 33 | 33.8 |
+| `test_plots` | Unit | 1 | 1 | 1.5 |
+| `test_realtrace` | Integration | 17 | 17 | 7.8 |
+| `test_stress` | Stress + Performance | 7 | 7 | 69.2 |
+| `test_trace_hardware_metrics` | Unit | 22 | 22 | 1.0 |
+| `test_tuner` | Unit | 33 | 33 | 103.5 |
 
 ## Acceptance criteria
 

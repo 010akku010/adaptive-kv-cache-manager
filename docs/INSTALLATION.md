@@ -61,7 +61,24 @@ python -m src.demo_page
 | `--jobs 2` runs on one process | Your platform lacks the `fork` start method (Windows). The runner falls back to one process automatically. |
 | `python: command not found` | Use `python3` instead. |
 
-## Planned: real-system integration
+## Real-trace data
 
-Connecting the manager to an inference engine (vLLM) and measuring accuracy on a real model
-needs a CUDA GPU and model weights. That is the next phase and is not part of this installation.
+The `real` workload reads the compact files in `data/real/`, which are committed. To rebuild them
+from the original datasets (about 700 MB download, checked by SHA-256):
+
+```bash
+python scripts/fetch_traces.py
+```
+
+## Real-hardware package (optional)
+
+`src/gpu/` (engine, calibration, quality measurement) needs PyTorch and transformers:
+
+```bash
+python -m pip install -e ".[gpu]"
+python -m unittest tests.test_gpu          # 16 tests; run on CPU with a tiny local model
+```
+
+Without these packages the rest of the project works and these 16 tests are skipped. A CUDA GPU
+and model weights (downloaded automatically from Hugging Face) are needed for real measurements;
+see [`GPU_GUIDE.md`](GPU_GUIDE.md).

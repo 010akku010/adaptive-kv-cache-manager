@@ -32,8 +32,13 @@ are still to come.
 | Adaptive Weight Tuner (quality-budget feedback loop) | `tuner.py` | ✅ Implemented + tested |
 | Paired statistics, latency-vs-quality frontier | `analysis.py` | ✅ Implemented + tested |
 | Report figures | `plots.py` | ✅ Implemented (matplotlib optional) |
-| Replay of real traces (ShareGPT / LMSYS / BurstGPT) | — | ❌ Not yet implemented |
-| vLLM integration | — | ❌ Not yet implemented |
+| Replay of real traces (ShareGPT conversations + BurstGPT arrivals) | `realtrace.py`, `scripts/fetch_traces.py` | ✅ Implemented + tested + evaluated |
+| int8 KV-block quantization (the real COMPRESS) | `gpu/kv_quant.py` | ✅ Implemented + tested |
+| Real-tensor placement (policies move real memory, unchanged) | `gpu/tensor_store.py` | ✅ Implemented + tested |
+| Real-model serving engine with a tiered KV cache (measured TTFT) | `gpu/engine.py` | ✅ Implemented + tested on CPU; GPU runs pending |
+| Hardware calibration (replaces the assumed numbers) | `gpu/calibrate.py`, `hardware.load_profile` | ✅ Implemented + tested on CPU; GPU runs pending |
+| Accuracy cost of compressed KV (perplexity, top-1, KL) | `gpu/quality.py` | ✅ Implemented + tested on CPU; GPU runs pending |
+| vLLM integration | — | Future work (reasons in `docs/GPU_GUIDE.md`) |
 
 ## How the pieces fit together
 
@@ -268,6 +273,45 @@ excludes zero (`python -m src.analysis`).
 7. **The tuner's contribution is the quality budget, not extra speed.** With a budget of 1.0
    it never binds and equals the static engine. The watermark mechanism never triggered.
 
+## Real-trace evaluation (ShareGPT conversations on BurstGPT timing)
+
+The same 17 policies, held-out seeds 0-4 (each seed replays a different period of the BurstGPT
+log and a different sample of conversations), 400 s traces, modelled T4 + ~1B model. Load: 2 req/s
+over 80 active conversations, which gives the same active working set as `zipf` (~3.1 GB; see
+`realtrace.py`). Raw data: `results/full_real_*.json`; statistics: `results/analysis_real.txt`.
+
+Real traffic is harder than the synthetic workloads: replies average ~330 tokens (synthetic: 64), so
+contexts grow ~8x faster, and recomputation dominates when host memory is scarce.
+
+| Policy | default: TTFT mean (ms) | compressed reads | host-starved: TTFT mean (ms) | compressed reads |
+|---|---|---|---|---|
+| LRU | 230.8 ± 24.2 | 0.00 | 230.8 ± 24.2 | 0.00 |
+| LRU+offload | 85.8 ± 6.7 | 0.00 | 206.9 ± 25.7 | 0.00 |
+| MTDS-style | 90.3 ± 6.4 | 0.00 | 218.1 ± 24.2 | 0.00 |
+| Ours-v1 | 87.3 ± 8.2 | 0.00 | 207.5 ± 25.5 | 0.00 |
+| Ladder 0.25 | 78.0 ± 6.3 | 0.36 | 188.3 ± 22.5 | 0.19 |
+| Ladder 1 | 74.4 ± 5.1 | 0.96 | 164.8 ± 25.8 | 0.47 |
+| Ours-ms | 85.9 ± 6.4 | 0.00 | 193.3 ± 29.2 | 0.14 |
+| Ours-ms+tuner b=0.2 | 86.0 ± 6.6 | 0.00 | 196.6 ± 28.4 | 0.11 |
+| Ours-ms+host+tuner b=0.2 | 123.2 ± 12.9 | 0.23 | 196.9 ± 22.7 | 0.18 |
+
+What the real traces show (paired 95% intervals, `*` = excludes zero):
+
+1. **The main synthetic finding replicates.** With scarce host memory, Ours-ms is significantly faster
+   than `LRU+offload` (−13.6 ± 6.3 ms*), `MTDS-style` (−24.8 ± 8.3 ms*) and Ours-v1 (−14.3 ± 7.0 ms*).
+   The effect is smaller than on synthetic traffic (about 7% vs 12-39%).
+2. **At equal compressed-read exposure the tuned engine only ties the static ladder** (within
+   0.1-1.1% at every budget, host-starved). It is not better at choosing *which* blocks to compress
+   on real traffic; its value is holding a stated quality budget.
+3. **With plentiful host memory the engine again compresses nothing and ties `LRU+offload`**
+   (+0.07 ± 0.84 ms); the ladder is faster (−7.8 ms vs Ours-ms*) by serving ≥ 36% of reads compressed.
+4. **The host-memory price does not transfer to real traffic.** Tuned on synthetic seeds, it makes the
+   engine much slower in the default regime (+37.4 ± 9.9 ms* vs `LRU+offload`; 34-52% slower than the
+   ladder at equal exposure) and 4% slower than the ladder in the host-starved regime. It stays an
+   ablation, not the default; re-tuning it on real traces is future work.
+5. Every latency gain from compression is still bought with accuracy the simulator cannot measure.
+   `src/gpu/quality.py` measures it; see `docs/GPU_GUIDE.md`.
+
 ### Known simplifications (state these in the report)
 
 - No request queueing, batching or GPU compute contention, so there is **no
@@ -283,7 +327,10 @@ excludes zero (`python -m src.analysis`).
   *ratio* of working set to GPU memory creates pressure while runs stay fast.
 - Bandwidth and throughput values are **assumed typical figures, not measurements**
   (`hardware.py`); calibrate them on real hardware during vLLM integration.
-- The workload is a *model* of conversation reuse, not a replay of real traces.
+- The synthetic workloads are *models* of conversation reuse. The `real` workload replays recorded
+  conversations and arrival timing, but which session an arrival belongs to is modelled (uniform over
+  80 active sessions, 5 s minimum think time), arrivals are time-scaled to 2 req/s, and token counts
+  are estimated as characters / 4.
 
 ### Earlier snapshot harness (`evaluate.py`)
 

@@ -90,13 +90,48 @@ sequenceDiagram
 | Scoring and decisions | `importance_engine.py` (v1 score), `costmodel.py` (millisecond model), `decision_engine.py` |
 | Control | `controller.py`, `placement.py`, `tuner.py`, `signals.py` |
 | Policies | `policies.py` (ours, the ladder, FIFO, LRU, LRU+offload, MTDS-style), `baselines.py` |
-| Simulation | `hardware.py`, `trace.py`, `eventsim.py`, `metrics.py` |
+| Simulation | `hardware.py`, `trace.py`, `realtrace.py`, `eventsim.py`, `metrics.py` |
 | Evaluation | `experiment.py`, `analysis.py`, `plots.py` |
+| Real hardware | `gpu/kv_quant.py`, `gpu/tensor_store.py`, `gpu/engine.py`, `gpu/calibrate.py`, `gpu/quality.py` |
 | Demo | `demo.py`, `demo_page.py`, `docs/demo/` |
+
+## Workloads: synthetic and real
+
+`trace.py` generates synthetic traces (Zipf popularity, Poisson or bursty arrivals). `realtrace.py`
+builds traces from real data instead: conversation structure (turns, prompt and reply lengths) from
+ShareGPT, arrival timing from the BurstGPT request log. Both produce the same `Trace` object, so
+every policy, the simulator and the GPU engine consume either without change.
+
+## The real-hardware engine
+
+```mermaid
+flowchart LR
+    T[Trace<br/>trace.py / realtrace.py] --> E[TieredKVEngine<br/>gpu/engine.py]
+    LM[Hugging Face model] <--> E
+    E -- tick, make room --> P[Policy<br/>policies.py, unchanged]
+    P --> C[Controller + cost model + decision engine]
+    C --> TM[TensorPlacementManager<br/>gpu/tensor_store.py]
+    TM -- decides action, fallbacks --> M[TierPlacementManager<br/>placement.py]
+    TM -- moves real tensors --> G[(GPU blocks<br/>fp16 or int8)]
+    TM -- moves real tensors --> H[(Host blocks<br/>pinned memory)]
+    Q[gpu/kv_quant.py<br/>int8 KV quantizer] --> TM
+    E --> X[Metrics<br/>metrics.py, same format]
+```
+
+`TensorPlacementManager` subclasses the shared placement manager: the base class decides what an
+action means (including fallbacks), the subclass applies the executed action to the block's tensor.
+So the policies, ours and the baselines, run on real memory with no code changes, and the engine's
+results come out in the simulator's format for direct comparison. The engine follows the
+simulator's request steps (`eventsim.py`) with three differences: an evicted block is recomputed
+*exactly* (its tokens are run through the model on top of the preceding blocks), latencies are
+measured with a wall clock, and requests run one at a time. Details and simplifications are in
+`docs/GPU_GUIDE.md`.
 
 ## Platform assumptions (hardware documentation)
 
-There is no physical hardware in this phase. The platform is a model, defined in `hardware.py`:
+The simulator's platform is a model, defined in `hardware.py`. These are its default values;
+`src/gpu/calibrate.py` measures each of them on a real GPU and writes a profile that replaces them
+(`--profile-file`):
 
 | Quantity | Value | Basis |
 |---|---|---|
@@ -104,8 +139,8 @@ There is no physical hardware in this phase. The platform is a model, defined in
 | Model | ~1B parameters | Sets the KV bytes per token |
 | PCIe transfer | 12 GB/s effective, plus a fixed setup cost per transfer | Assumed typical value, not measured |
 | Recompute | tokens / 6,000 tokens per second prefill throughput | Assumed typical value, not measured |
-| Compression | removes 50% of a block's size; dequantisation costs 0.05 ms per MB | Assumed (8-bit style quantisation) |
+| Compression | removes 50% of a block's size; dequantisation costs 0.05 ms per MB | Assumed (8-bit style quantisation). The real int8 format in `gpu/kv_quant.py` removes 46% (its fp16 scales cost 1/16 + 1/64 of the int8 data) |
 | Block size | 16 tokens | vLLM's default |
 | Memory pools | 1 GB GPU, 4 GB (or 512 MB) CPU | Scaled down so pressure appears quickly |
 
-These values must be calibrated on real hardware during integration.
+Results labelled "simulated" use these assumed values unless a calibrated profile is named.

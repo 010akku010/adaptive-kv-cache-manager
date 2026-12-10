@@ -8,3 +8,5 @@ venv/
 *.egg-info/
 build/
 dist/
+# Raw trace downloads (~700 MB); the compact derived files in data/real/ are committed.
+data/raw/

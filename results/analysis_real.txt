@@ -1,0 +1,48 @@
+﻿
+##### regime: default   workload: real
+Paired difference in mean reuse TTFT (ms), candidate - baseline, 95% interval over seeds (negative = candidate faster; * = interval excludes 0):
+  Ours-ms                    vs Ours-v1         -1.44 ±   2.78  (n=5)  
+  Ours-ms                    vs LRU+offload     +0.07 ±   0.84  (n=5)  
+  Ours-ms                    vs MTDS-style      -4.39 ±   0.83  (n=5) *
+  Ours-ms                    vs Ladder 0.25     +7.84 ±   2.36  (n=5) *
+  Ours-ms+tuner b=0.2        vs Ours-v1         -1.33 ±   2.87  (n=5)  
+  Ours-ms+tuner b=0.2        vs LRU+offload     +0.18 ±   1.02  (n=5)  
+  Ours-ms+tuner b=0.2        vs MTDS-style      -4.28 ±   1.32  (n=5) *
+  Ours-ms+tuner b=0.2        vs Ladder 0.25     +7.95 ±   2.76  (n=5) *
+  Ours-ms+host+tuner b=0.2   vs Ours-v1        +35.89 ±   7.60  (n=5) *
+  Ours-ms+host+tuner b=0.2   vs LRU+offload    +37.40 ±   9.94  (n=5) *
+  Ours-ms+host+tuner b=0.2   vs MTDS-style     +32.94 ±   9.66  (n=5) *
+  Ours-ms+host+tuner b=0.2   vs Ladder 0.25    +45.17 ±   8.92  (n=5) *
+Tuned engine vs the static ladder at equal compressed-read exposure (interpolated):
+  Ours-ms+tuner b=0.1        exposure  0.00  TTFT    86.0 ms   ladder at same exposure    85.8 ms   gap    +0.2 ms ( +0.2%)
+  Ours-ms+tuner b=0.2        exposure  0.00  TTFT    86.0 ms   ladder at same exposure    85.8 ms   gap    +0.2 ms ( +0.2%)
+  Ours-ms+tuner b=0.4        exposure  0.00  TTFT    86.0 ms   ladder at same exposure    85.8 ms   gap    +0.2 ms ( +0.2%)
+  Ours-ms+tuner b=0.6        exposure  0.00  TTFT    86.0 ms   ladder at same exposure    85.8 ms   gap    +0.2 ms ( +0.2%)
+  Ours-ms+tuner b=1          exposure  0.00  TTFT    86.0 ms   ladder at same exposure    85.8 ms   gap    +0.2 ms ( +0.2%)
+  Ours-ms+host+tuner b=0.2   exposure  0.23  TTFT   123.2 ms   ladder at same exposure    80.9 ms   gap   +42.3 ms (+52.2%)
+  Ours-ms+host+tuner b=0.4   exposure  0.35  TTFT   112.9 ms   ladder at same exposure    78.3 ms   gap   +34.6 ms (+44.2%)
+  Ours-ms+host+tuner b=0.6   exposure  0.46  TTFT   103.0 ms   ladder at same exposure    77.1 ms   gap   +25.9 ms (+33.7%)
+
+##### regime: host-starved   workload: real
+Paired difference in mean reuse TTFT (ms), candidate - baseline, 95% interval over seeds (negative = candidate faster; * = interval excludes 0):
+  Ours-ms                    vs Ours-v1        -14.26 ±   7.02  (n=5) *
+  Ours-ms                    vs LRU+offload    -13.58 ±   6.25  (n=5) *
+  Ours-ms                    vs MTDS-style     -24.84 ±   8.26  (n=5) *
+  Ours-ms                    vs Ladder 0.25     +5.00 ±   8.61  (n=5)  
+  Ours-ms+tuner b=0.2        vs Ours-v1        -10.99 ±   6.77  (n=5) *
+  Ours-ms+tuner b=0.2        vs LRU+offload    -10.31 ±   6.47  (n=5) *
+  Ours-ms+tuner b=0.2        vs MTDS-style     -21.57 ±   8.84  (n=5) *
+  Ours-ms+tuner b=0.2        vs Ladder 0.25     +8.27 ±   8.15  (n=5) *
+  Ours-ms+host+tuner b=0.2   vs Ours-v1        -10.68 ±   6.89  (n=5) *
+  Ours-ms+host+tuner b=0.2   vs LRU+offload    -10.00 ±   7.42  (n=5) *
+  Ours-ms+host+tuner b=0.2   vs MTDS-style     -21.26 ±   3.57  (n=5) *
+  Ours-ms+host+tuner b=0.2   vs Ladder 0.25     +8.58 ±   5.59  (n=5) *
+Tuned engine vs the static ladder at equal compressed-read exposure (interpolated):
+  Ours-ms+tuner b=0.1        exposure  0.07  TTFT   200.0 ms   ladder at same exposure   199.4 ms   gap    +0.7 ms ( +0.3%)
+  Ours-ms+tuner b=0.2        exposure  0.11  TTFT   196.6 ms   ladder at same exposure   196.3 ms   gap    +0.3 ms ( +0.1%)
+  Ours-ms+tuner b=0.4        exposure  0.14  TTFT   194.1 ms   ladder at same exposure   193.0 ms   gap    +1.1 ms ( +0.6%)
+  Ours-ms+tuner b=0.6        exposure  0.14  TTFT   194.1 ms   ladder at same exposure   193.0 ms   gap    +1.1 ms ( +0.6%)
+  Ours-ms+tuner b=1          exposure  0.14  TTFT   194.1 ms   ladder at same exposure   193.0 ms   gap    +1.1 ms ( +0.6%)
+  Ours-ms+host+tuner b=0.2   exposure  0.18  TTFT   196.9 ms   ladder at same exposure   189.1 ms   gap    +7.8 ms ( +4.1%)
+  Ours-ms+host+tuner b=0.4   exposure  0.25  TTFT   188.5 ms   ladder at same exposure   182.0 ms   gap    +6.5 ms ( +3.6%)
+  Ours-ms+host+tuner b=0.6   exposure  0.33  TTFT   180.7 ms   ladder at same exposure   173.9 ms   gap    +6.9 ms ( +3.9%)

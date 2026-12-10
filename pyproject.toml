@@ -14,6 +14,9 @@ dependencies = []  # the core and the simulator use only the standard library
 [project.optional-dependencies]
 plots = ["matplotlib>=3.7"]
 dev = ["ruff>=0.5", "mypy>=1.10", "matplotlib>=3.7"]
+# Real-hardware package (src/gpu): engine, calibration, quality measurement.
+# transformers >= 4.56 for the per-layer cache API (DynamicCache.layers) and the `dtype=` argument.
+gpu = ["torch>=2.1", "transformers>=4.56"]
 
 [project.scripts]
 kv-demo = "src.demo:main"
@@ -22,7 +25,7 @@ kv-analysis = "src.analysis:main"
 kv-plots = "src.plots:main"
 
 [tool.setuptools]
-packages = ["src"]
+packages = ["src", "src.gpu"]
 
 [tool.ruff]
 line-length = 120

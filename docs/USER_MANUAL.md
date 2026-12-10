@@ -54,15 +54,37 @@ python -m src.plots results/run.json --out results/figures          # figures (n
 
 | Option | Meaning |
 |---|---|
-| `--workloads` | Comma-separated list, or `all` |
+| `--workloads` | Comma-separated list of `zipf`, `bursty`, `uniform`, `long_context`, `real`; `all` = the four synthetic ones |
 | `--seeds N` | Run seeds 0 to N-1 |
 | `--regime` | `default` (4 GB CPU pool) or `host-starved` (512 MB) |
 | `--set` | `basic` (our engine and four baselines) or `full` (all 17 policies) |
 | `--jobs N` | Worker processes |
 | `--duration` | Override trace length in seconds |
+| `--profile-file FILE` | Use hardware numbers measured by `src.gpu.calibrate` instead of the assumed ones |
 | `--out FILE` | Save raw results as JSON |
 
 A full evaluation (17 policies, 4 workloads, 5 seeds) takes about 10 minutes per regime on two cores.
+
+**The `real` workload** replays real ShareGPT conversations (turn counts and prompt/reply lengths)
+arriving on the timing of a real BurstGPT request log; each seed replays a different period of that
+log. Its load is set so the active working set matches the `zipf` workload (see
+`src/realtrace.py`). The data is in `data/real/` (see its README for sources and licences).
+
+## 2a. Run on real hardware
+
+With `pip install -e ".[gpu]"` and a CUDA GPU:
+
+```bash
+python -m src.gpu.calibrate --model Qwen/Qwen2.5-0.5B-Instruct --out results/gpu/profile.json
+python -m src.gpu.quality   --model Qwen/Qwen2.5-0.5B-Instruct --text-file wikitext2_test.txt
+python -m src.gpu.engine    --model Qwen/Qwen2.5-0.5B-Instruct --workload real --seeds 1 \
+                            --profile-file results/gpu/profile.json --out results/gpu/engine.json
+```
+
+`calibrate` measures the hardware numbers the simulator assumes; `quality` measures perplexity,
+top-1 agreement and KL divergence as more KV blocks are served compressed; `engine` replays a trace
+on the real model with a real tiered KV cache and measures TTFT. [`GPU_GUIDE.md`](GPU_GUIDE.md) gives
+the full procedure.
 
 ### How to read the results
 
@@ -104,8 +126,12 @@ receives a `PolicyContext` and returns an object with a `relieve()` method.
 
 ## 4. Limits you should know about
 
-- Hardware speeds are assumed typical values for a T4-class GPU and a ~1B-parameter model, not measurements.
-- The workloads are statistical models of conversation traffic, not recorded traces.
-- Accuracy loss from compression is not measured.
+- Unless you pass `--profile-file`, hardware speeds are assumed typical values for a T4-class GPU and
+  a ~1B-parameter model, not measurements. `src.gpu.calibrate` measures them.
+- The synthetic workloads are statistical models of conversation traffic. The `real` workload uses
+  recorded conversations and arrival timing, but which session an arrival belongs to is modelled,
+  and token counts are estimated from text length.
+- The simulator does not measure accuracy loss from compression; `src.gpu.quality` measures it on a
+  real model.
 - The engine does not yet beat a simple static "compress first" baseline on every workload; the
   README lists where it wins and where it loses.

@@ -42,11 +42,11 @@ import multiprocessing
 import statistics
 from collections import defaultdict
 from dataclasses import replace
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from src.costmodel import MsParams
 from src.eventsim import EventSimulator, SimConfig, SimResult
-from src.hardware import PROFILES
+from src.hardware import PROFILES, load_profile
 from src.policies import (
     PolicySpec,
     adaptive_spec,
@@ -58,8 +58,15 @@ from src.policies import (
     ms_adaptive_spec,
     mtds_spec,
 )
-from src.trace import WORKLOADS, WorkloadConfig, generate_trace
+from src.realtrace import REAL_WORKLOAD, ReplayConfig, build_replay_trace, replay_data_available
+from src.trace import WORKLOADS, Trace, WorkloadConfig, generate_trace
 from src.tuner import TunerConfig
+
+Workload = Union[WorkloadConfig, ReplayConfig]
+
+# Synthetic workloads plus the real-data replay ("real", see realtrace.py).
+# "all" on the command line keeps meaning the four synthetic workloads.
+ALL_WORKLOADS: Dict[str, Workload] = {**WORKLOADS, REAL_WORKLOAD.name: REAL_WORKLOAD}
 
 REGIMES: Dict[str, SimConfig] = {
     "default": SimConfig(),
@@ -123,16 +130,23 @@ def full_policy_specs() -> List[PolicySpec]:
 # Jobs are rebuilt in worker processes from indices into this table because
 # PolicySpec holds lambdas, which cannot be pickled. Requires the "fork" start
 # method; otherwise the runner falls back to a single process.
-_JOBS: List[Tuple[WorkloadConfig, PolicySpec, SimConfig]] = []
+_JOBS: List[Tuple[Workload, PolicySpec, SimConfig]] = []
+
+
+def build_trace(workload: Workload) -> Trace:
+    """A synthetic trace from its generator, or a replay trace from the real datasets."""
+    if isinstance(workload, ReplayConfig):
+        return build_replay_trace(workload)
+    return generate_trace(workload)
 
 
 def _run_job(index: int) -> SimResult:
     workload, spec, sim_config = _JOBS[index]
-    return EventSimulator(generate_trace(workload), sim_config, spec).run()
+    return EventSimulator(build_trace(workload), sim_config, spec).run()
 
 
 def run_experiment(
-    workloads: Sequence[WorkloadConfig],
+    workloads: Sequence[Workload],
     specs: Sequence[PolicySpec],
     seeds: Sequence[int],
     sim_config: Optional[SimConfig] = None,
@@ -225,10 +239,13 @@ def results_to_json(results: Sequence[SimResult], regime: str = "") -> str:
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(description="Compare KV-cache policies in the event-driven simulator.")
-    parser.add_argument("--workloads", default="all", help=f"comma list from {sorted(WORKLOADS)} or 'all'")
+    parser.add_argument("--workloads", default="all",
+                        help=f"comma list from {sorted(ALL_WORKLOADS)}, or 'all' (= the synthetic ones)")
     parser.add_argument("--seeds", type=int, default=3, help="number of held-out seeds, 0..N-1 (default 3)")
     parser.add_argument("--duration", type=float, default=None, help="override trace duration in seconds")
     parser.add_argument("--profile", default=None, choices=sorted(PROFILES), help="serving profile")
+    parser.add_argument("--profile-file", default=None,
+                        help="calibrated profile JSON from src.gpu.calibrate (overrides --profile)")
     parser.add_argument("--regime", default="default", choices=sorted(REGIMES), help="platform regime")
     parser.add_argument("--set", dest="policy_set", default="basic", choices=["basic", "full"],
                         help="'basic' = Ours + 4 baselines; 'full' = the whole final evaluation")
@@ -237,16 +254,20 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     args = parser.parse_args(argv)
 
     names = sorted(WORKLOADS) if args.workloads == "all" else [n.strip() for n in args.workloads.split(",")]
-    unknown = [n for n in names if n not in WORKLOADS]
+    unknown = [n for n in names if n not in ALL_WORKLOADS]
     if unknown:
         parser.error(f"unknown workload(s): {unknown}")
-    workloads = [WORKLOADS[n] for n in names]
+    if REAL_WORKLOAD.name in names and not replay_data_available():
+        parser.error("the 'real' workload needs data/real/ (run: python scripts/fetch_traces.py)")
+    workloads = [ALL_WORKLOADS[n] for n in names]
     if args.duration is not None:
         workloads = [replace(w, duration_s=args.duration) for w in workloads]
 
     sim_config = REGIMES[args.regime]
     if args.profile:
         sim_config = replace(sim_config, profile=PROFILES[args.profile])
+    if args.profile_file:
+        sim_config = replace(sim_config, profile=load_profile(args.profile_file))
 
     specs = full_policy_specs() if args.policy_set == "full" else default_policy_specs()
     results = run_experiment(workloads, specs, list(range(args.seeds)), sim_config, processes=args.jobs)

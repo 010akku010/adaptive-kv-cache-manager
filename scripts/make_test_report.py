@@ -34,13 +34,15 @@ CATEGORY_OF_MODULE = {
     "test_controller": "Integration",
     "test_evaluate_harness": "Integration",
     "test_eventsim": "Integration",
+    "test_realtrace": "Integration",
+    "test_gpu": "Integration",
     "test_demo": "Functional",
     "test_acceptance": "Acceptance",
 }
 CATEGORY_ORDER = ["Unit", "Integration", "Functional", "Stress", "Performance", "Acceptance"]
 DESCRIPTION = {
     "Unit": "One module in isolation, with hand-computed expected values.",
-    "Integration": "Several modules wired together: controller + tracker + placement, the event simulator, the evaluation harness.",
+    "Integration": "Several modules wired together: controller + tracker + placement, the event simulator, the evaluation harness, real-trace replay, and the real-tensor engine (a tiny local model on CPU; its next-token output must equal the uncached model's).",
     "Functional": "The user-facing demo: recording, replay and export behave as documented.",
     "Stress": "Heavy load, tiny memory pools and bursty traffic; the simulator's invariants must still hold.",
     "Performance": "Wall-clock budgets that catch a quadratic slow-down.",

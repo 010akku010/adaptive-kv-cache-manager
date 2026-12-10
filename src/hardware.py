@@ -34,8 +34,9 @@ produced by the simulator inherit this caveat and say so.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict
+import json
+from dataclasses import asdict, dataclass
+from typing import Any, Dict, Optional
 
 
 @dataclass(frozen=True)
@@ -118,3 +119,32 @@ PROFILES: Dict[str, ServingProfile] = {
     p.name: p for p in (T4_LLAMA_3_2_1B, T4_QWEN_2_5_1_5B, A10_LLAMA_3_8B)
 }
 DEFAULT_PROFILE = T4_LLAMA_3_2_1B
+
+
+# --- Calibrated profiles (measured by src/gpu/calibrate.py) ------------------
+
+def profile_to_dict(profile: ServingProfile) -> Dict[str, Any]:
+    out = asdict(profile)
+    out["model"] = asdict(profile.model)
+    return out
+
+
+def profile_from_dict(data: Dict[str, Any]) -> ServingProfile:
+    fields = dict(data)
+    fields["model"] = ModelProfile(**fields["model"])
+    fields.pop("measurements", None)  # raw calibration data, kept in the file for the report
+    return ServingProfile(**fields)
+
+
+def save_profile(profile: ServingProfile, path: str, measurements: Optional[Dict[str, Any]] = None) -> None:
+    data = profile_to_dict(profile)
+    if measurements:
+        data["measurements"] = measurements
+    with open(path, "w") as fh:
+        json.dump(data, fh, indent=2)
+
+
+def load_profile(path: str) -> ServingProfile:
+    """Load a profile written by ``save_profile`` (e.g. a calibrated T4 profile)."""
+    with open(path) as fh:
+        return profile_from_dict(json.load(fh))
