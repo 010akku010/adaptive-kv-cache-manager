@@ -83,6 +83,7 @@ are *exchange rates*, not physical constants, and are exposed in
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Callable, Dict, Optional
 
@@ -148,6 +149,9 @@ class MsParams:
     cpu_price_multiplier: float = 0.0
     # Offer the compound COMPRESS_MIGRATE action (False = the original four actions).
     compress_migrate: bool = False
+    # Conversation-aware frequency: a block is as frequently used as its conversation
+    # (needs ``context_frequency``; False = each block's own access count).
+    session_aware: bool = False
 
 
 class MsImportanceEngine(AdaptiveImportanceEngine):
@@ -163,6 +167,7 @@ class MsImportanceEngine(AdaptiveImportanceEngine):
         clock: Optional[Clock] = None,
         cpu_free_mb: Optional[Callable[[], float]] = None,
         cpu_utilization: Optional[Callable[[], float]] = None,
+        context_frequency: Optional[Callable[[KVBlock], int]] = None,
     ) -> None:
         super().__init__(
             weights=weights,
@@ -177,10 +182,17 @@ class MsImportanceEngine(AdaptiveImportanceEngine):
         # the host tier can take the block (otherwise it would be an EVICT).
         self._cpu_free_mb = cpu_free_mb
         self._cpu_utilization = cpu_utilization
+        self._context_frequency = context_frequency
 
     # ------------------------------------------------------------------
     # Building blocks (each returns milliseconds or ms/MB)
     # ------------------------------------------------------------------
+
+    def frequency_score(self, block: KVBlock) -> float:
+        """As the base engine's, on the conversation's access count when ``session_aware``."""
+        if not (self.params.session_aware and self._context_frequency is not None):
+            return super().frequency_score(block)
+        return 1.0 - math.exp(-self._context_frequency(block) / self.frequency_scale)
 
     def expected_reads(self, block: KVBlock) -> float:
         """Expected number of future reads of this block over the planning horizon."""

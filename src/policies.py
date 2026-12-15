@@ -154,6 +154,7 @@ class MsAdaptivePolicy:
             clock=ctx.clock,
             cpu_free_mb=lambda: ctx.tracker.cpu.free_mb,
             cpu_utilization=lambda: ctx.tracker.cpu.utilization,
+            context_frequency=ctx.collector.context_access_count,
         )
         self.controller = PressureDrivenController(
             collector=ctx.collector,
