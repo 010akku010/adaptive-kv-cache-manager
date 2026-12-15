@@ -45,6 +45,7 @@ from dataclasses import replace
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from src.costmodel import MsParams
+from src.evicpress import evicpress_spec
 from src.eventsim import EventSimulator, SimConfig, SimResult
 from src.hardware import PROFILES, load_profile
 from src.policies import (
@@ -100,6 +101,10 @@ def scale_load(workload: Workload, factor: float) -> Workload:
     return replace(workload, arrival_rate=workload.arrival_rate * factor)
 
 
+# The tuner with only the host-price rule on (no quality budget, fixed watermarks).
+HOST_DUAL_TUNER = TunerConfig(adapt_quality=False, adapt_watermarks=False, adapt_host_price=True)
+
+
 def full_policy_specs() -> List[PolicySpec]:
     """
     Everything the final evaluation compares: the classical baselines, the
@@ -128,6 +133,19 @@ def full_policy_specs() -> List[PolicySpec]:
             tuner_config=TunerConfig(max_compressed_read_ratio=b),
         )
         for b in HOST_PRICE_BUDGETS
+    ]
+    # Closest prior work: joint compression/eviction by a context-level utility.
+    specs.append(evicpress_spec())
+    # Compound compress-then-offload action, with a fixed or a self-adjusting
+    # (dual-ascent) host price, and with conversation-aware frequency.
+    specs += [
+        ms_adaptive_spec("Ours-ms+host+cm",
+                         params=MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True)),
+        ms_adaptive_spec("Ours-ms+cm+dual", params=MsParams(compress_migrate=True),
+                         tuner_config=HOST_DUAL_TUNER),
+        ms_adaptive_spec("Ours-ms+host+cm+sess",
+                         params=MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True,
+                                         session_aware=True)),
     ]
     return specs
 
