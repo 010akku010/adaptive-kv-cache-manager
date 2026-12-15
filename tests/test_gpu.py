@@ -28,6 +28,7 @@ if HAVE_TORCH:
     from tests.helpers import EVICT_ALL, MIGRATE_ALL, NULL_POLICY, ActOnAll
 
     COMPRESS_ALL = PolicySpec("compress-all", lambda ctx: ActOnAll(ctx, "COMPRESS"))
+    COMPRESS_MIGRATE_ALL = PolicySpec("compress-migrate-all", lambda ctx: ActOnAll(ctx, "COMPRESS_MIGRATE"))
 
     def tiny_model(seed: int = 0):
         torch.manual_seed(seed)
@@ -102,6 +103,19 @@ class TestTensorPlacement(unittest.TestCase):
         self.assertFalse(self.pm.has_data("b"))
         self.assertEqual(self.pm.check_consistency(), [])
 
+    def test_compress_migrate_quantizes_then_offloads(self):
+        self.add("a"), self.add("b")
+        original = self.pm._data["a"].clone()
+        # The 1 MB host takes two compressed blocks, where plain MIGRATE fits only one.
+        for bid in ("a", "b"):
+            self.assertEqual(self.pm.apply(bid, "COMPRESS_MIGRATE").executed_action, "COMPRESS_MIGRATE")
+            self.assertIsInstance(self.pm._data[bid], QuantizedKV)
+        self.assertEqual(self.pm.check_consistency(), [])
+        self.assertEqual(len(self.pm.timings_ms["quantize"]), 2)
+        self.assertEqual(len(self.pm.timings_ms["d2h"]), 2)
+        self.pm.promote("a")
+        self.assertLess(float((self.pm.read("a") - original).abs().max()), 0.1)
+
     def test_promote_restores_the_exact_tensor(self):
         self.add("a")
         original = self.pm._data["a"].clone()
@@ -152,6 +166,14 @@ class TestEngine(unittest.TestCase):
         engine, result, _ = self.two_turns(COMPRESS_ALL)
         s = engine.summary()
         self.assertGreater(s["compressed_read_ratio"], 0.0)
+        self.assertEqual(s["consistency_problems"], 0)
+
+    def test_compress_migrate_round_trip_is_counted_and_consistent(self):
+        engine, result, _ = self.two_turns(COMPRESS_MIGRATE_ALL)
+        s = engine.summary()
+        self.assertEqual(result.host_hits, 5)
+        self.assertGreater(s["compressed_read_ratio"], 0.0)
+        self.assertGreater(s["compress_migrations"], 0)
         self.assertEqual(s["consistency_problems"], 0)
 
     def test_blocks_and_tail(self):

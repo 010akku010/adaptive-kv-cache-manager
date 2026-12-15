@@ -63,7 +63,7 @@ from src.hardware import DEFAULT_PROFILE, ServingProfile
 from src.memory_tracker import MemoryTracker
 from src.metadata_collector import KVBlock, MetadataCollector, Tier
 from src.metrics import SimMetrics
-from src.placement import TierPlacementManager
+from src.placement import TierPlacementManager, offloaded_mb
 from src.policies import PolicyContext, PolicySpec
 from src.signals import Signals
 from src.trace import Request, Trace
@@ -323,8 +323,9 @@ class EventSimulator:
     def _run_policy(self) -> None:
         prof = self.config.profile
         for result in self.policy.relieve():
-            transfer_ms = prof.transfer_ms(result.freed_gpu_mb) if result.executed_action == "MIGRATE" else 0.0
-            self.metrics.record_action(result, transfer_ms)
+            moved_mb = offloaded_mb(self.collector, result)
+            transfer_ms = prof.transfer_ms(moved_mb) if moved_mb else 0.0
+            self.metrics.record_action(result, transfer_ms, moved_mb)
         self._manage_cpu_tier()
 
     def _force_make_room(self, size_mb: float) -> bool:

@@ -65,6 +65,7 @@ from src.hardware import DEFAULT_PROFILE, ModelProfile, ServingProfile
 from src.memory_tracker import MemoryTracker
 from src.metadata_collector import KVBlock, MetadataCollector, Tier
 from src.metrics import SimMetrics
+from src.placement import offloaded_mb
 from src.policies import PolicyContext, PolicySpec
 from src.signals import Signals
 from src.trace import Trace
@@ -378,8 +379,9 @@ class TieredKVEngine:
     def _run_policy(self) -> None:
         for result in self.policy.relieve():
             d2h = self.placement.timings_ms["d2h"]
-            transfer_ms = d2h[-1] if result.executed_action == "MIGRATE" and d2h else 0.0
-            self.metrics.record_action(result, transfer_ms)
+            moved_mb = offloaded_mb(self.collector, result)
+            transfer_ms = d2h[-1] if moved_mb and d2h else 0.0
+            self.metrics.record_action(result, transfer_ms, moved_mb)
         cfg = self.config
         if self.tracker.cpu.utilization < cfg.cpu_high_watermark:
             return

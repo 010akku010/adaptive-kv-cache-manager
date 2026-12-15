@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from src.costmodel import MsParams
 from src.eventsim import EventSimulator, SimConfig
 from src.metadata_collector import Tier
+from src.placement import offloaded_mb
 from src.policies import PolicySpec, lru_offload_spec, ms_adaptive_spec
 from src.trace import WORKLOADS, generate_trace
 from src.tuner import TunerConfig
@@ -67,7 +68,7 @@ class RecordingSimulator(EventSimulator):
         self._next_sample = 0.0
         self.frames: List[Dict[str, Any]] = []
         self.actions: List[Dict[str, Any]] = []
-        self.action_totals = {"MIGRATE": 0, "COMPRESS": 0, "EVICT": 0}
+        self.action_totals = {"MIGRATE": 0, "COMPRESS": 0, "COMPRESS_MIGRATE": 0, "EVICT": 0}
         self.requests: List[Dict[str, Any]] = []
         self._ttft_seen = 0
         self._pending_ttft: List[float] = []
@@ -76,8 +77,9 @@ class RecordingSimulator(EventSimulator):
     def _run_policy(self) -> None:
         prof = self.config.profile
         for result in self.policy.relieve():
-            transfer_ms = prof.transfer_ms(result.freed_gpu_mb) if result.executed_action == "MIGRATE" else 0.0
-            self.metrics.record_action(result, transfer_ms)
+            moved_mb = offloaded_mb(self.collector, result)
+            transfer_ms = prof.transfer_ms(moved_mb) if moved_mb else 0.0
+            self.metrics.record_action(result, transfer_ms, moved_mb)
             if result.executed_action in self.action_totals:
                 self.action_totals[result.executed_action] += 1
                 second = int(self.clock.now())

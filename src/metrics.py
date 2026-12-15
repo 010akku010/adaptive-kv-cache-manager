@@ -32,7 +32,7 @@ from __future__ import annotations
 import math
 import statistics
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 from src.placement import PlacementResult
 
@@ -75,6 +75,7 @@ class SimMetrics:
     evictions: int = 0
     migrations: int = 0
     compressions: int = 0
+    compress_migrations: int = 0  # offloads that compressed first (subset of migrations)
     fallbacks: int = 0  # policy action executed differently than requested
     forced_evictions: int = 0  # evictions the simulator had to force because the policy freed too little
     cpu_evictions: int = 0  # CPU-tier cleanup evictions
@@ -123,17 +124,24 @@ class SimMetrics:
         if self.measuring:
             self.oom_events += 1
 
-    def record_action(self, result: PlacementResult, transfer_ms: float = 0.0) -> None:
-        """Record one executed placement action from a policy."""
+    def record_action(self, result: PlacementResult, transfer_ms: float = 0.0,
+                      moved_mb: Optional[float] = None) -> None:
+        """
+        Record one executed placement action from a policy. ``moved_mb`` is what
+        an offload copied to the host (defaults to the GPU memory it freed; the
+        two differ for COMPRESS_MIGRATE, which moves the compressed bytes).
+        """
         if not self.measuring:
             return
         executed = result.executed_action
         if executed == "EVICT":
             self.evictions += 1
-        elif executed == "MIGRATE":
+        elif executed in ("MIGRATE", "COMPRESS_MIGRATE"):
             self.migrations += 1
-            self.migrated_out_mb += result.freed_gpu_mb
+            self.migrated_out_mb += result.freed_gpu_mb if moved_mb is None else moved_mb
             self.migrate_out_ms += transfer_ms
+            if executed == "COMPRESS_MIGRATE":
+                self.compress_migrations += 1
         elif executed == "COMPRESS":
             self.compressions += 1
         if result.was_fallback and executed != "KEEP":
@@ -173,6 +181,7 @@ class SimMetrics:
             "evictions": self.evictions,
             "migrations": self.migrations,
             "compressions": self.compressions,
+            "compress_migrations": self.compress_migrations,
             "fallbacks": self.fallbacks,
             "forced_evictions": self.forced_evictions,
             "cpu_evictions": self.cpu_evictions,
