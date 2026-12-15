@@ -108,6 +108,7 @@ class TurnResult:
 class _Conversation:
     tokens: List[int] = field(default_factory=list)
     block_ids: List[str] = field(default_factory=list)
+    context_id: Optional[Hashable] = None
 
 
 class TieredKVEngine:
@@ -220,7 +221,7 @@ class TieredKVEngine:
         self._run_policy()
         self.metrics.sample_gpu_util(self.tracker.gpu_pressure())
 
-        conv = self._convs.setdefault(conv_id, _Conversation())
+        conv = self._convs.setdefault(conv_id, _Conversation(context_id=conv_id))
         is_reuse = bool(conv.tokens)
         bt = self.config.block_tokens
         result = TurnResult(ttft_ms=0.0, first_token=-1)
@@ -333,6 +334,7 @@ class TieredKVEngine:
         bid = f"b{self._block_seq:07d}"
         self._block_seq += 1
         block = self.collector.register_block(bid, size_mb=self.block_mb, location=Tier.EVICTED)
+        block.context_id = conv.context_id
         self._reset(block)
         conv.block_ids.append(bid)
         block.pin_count += 1  # protect the request's own new blocks while it allocates the rest
@@ -430,7 +432,10 @@ def replay(engine: TieredKVEngine, trace: Trace, seed: int = 0, max_requests: Op
     vocab = engine.hf_config.vocab_size
     bt = engine.config.block_tokens
     last_reply: Dict[int, int] = {}
-    for req in trace.requests[:max_requests]:
+    requests = trace.requests[:max_requests]
+    end = requests[-1].time_s if max_requests is not None and requests else trace.config.duration_s
+    engine.metrics.window_s = max(0.0, end - engine.config.warmup_s)
+    for req in requests:
         if req.context_id not in last_reply:
             n_prompt = (trace.initial_blocks[req.context_id] + req.new_blocks) * bt
         else:

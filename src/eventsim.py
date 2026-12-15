@@ -41,8 +41,13 @@ Platform behaviour shared by all policies (so none gets special help)
 
 Known simplifications (state these in the report)
 -------------------------------------------------
-* No request queueing / batching / GPU-compute contention, so there is no
-  throughput metric; TTFT excludes scheduling delay.
+* By default no request queueing / GPU-compute contention: TTFT excludes
+  scheduling delay. With ``SimConfig.gpu_queue`` the TTFT work of requests
+  (prefill, swap-ins, recomputes) is served first-come-first-served by one
+  GPU, so TTFT includes queueing; decode is assumed batched and not queued.
+  The cache state a request sees is the state at its arrival.
+  Throughput metrics (``capacity_rps``, ``goodput_rps``) are reported either
+  way; see metrics.py.
 * Memory freed by MIGRATE becomes available immediately (real systems
   free it when the device-to-host copy finishes). Offload time is tracked
   as ``migrate_out_ms`` but is off the request path.
@@ -88,6 +93,8 @@ class SimConfig:
     selective_load: bool = True
     cpu_high_watermark: float = 0.90
     cpu_low_watermark: float = 0.80
+    gpu_queue: bool = False  # serve requests' TTFT work FCFS on one GPU (queueing delay)
+    ttft_slo_ms: float = 500.0  # TTFT objective for goodput / SLO attainment
 
     @property
     def block_mb(self) -> float:
@@ -108,6 +115,7 @@ class SimResult:
 class _Conversation:
     block_ids: List[str] = field(default_factory=list)
     created: bool = False
+    context_id: int = -1
 
 
 class EventSimulator:
@@ -122,13 +130,14 @@ class EventSimulator:
         self.collector = MetadataCollector(clock=self.clock)
         self.tracker = MemoryTracker(config.gpu_pool_mb, config.cpu_pool_mb)
         self.placement = TierPlacementManager(self.collector, self.tracker)
-        self.metrics = SimMetrics()
+        self.metrics = SimMetrics(ttft_slo_ms=config.ttft_slo_ms)
         self.signals = Signals()  # always-on observations for the tuner (not gated by warm-up)
 
         self._requests_seen = 0
         self._block_seq = 0
         self._h2d_free_at = 0.0  # when the host->GPU link is next idle
-        self._conversations = [_Conversation() for _ in trace.initial_blocks]
+        self._gpu_free_at = 0.0  # when the GPU finishes queued TTFT work (gpu_queue only)
+        self._conversations = [_Conversation(context_id=i) for i in range(len(trace.initial_blocks))]
         self._pins: Dict[int, List[str]] = {}
 
         self.policy = policy_spec.build(
@@ -160,6 +169,7 @@ class EventSimulator:
         seq += 1
         heapq.heapify(heap)
         end_time = self.trace.config.duration_s
+        self.metrics.window_s = max(0.0, end_time - cfg.warmup_s)
 
         while heap:
             t, kind, _, payload = heapq.heappop(heap)
@@ -221,8 +231,14 @@ class EventSimulator:
             self._create_block(conv, pins)
             new_tokens += cfg.block_tokens
 
-        ttft_ms = prof.request_overhead_ms + prof.prefill_ms(new_tokens) + access_ms
-        m.record_request(ttft_ms, is_reuse)
+        work_ms = prof.request_overhead_ms + prof.prefill_ms(new_tokens) + access_ms
+        wait_ms = 0.0
+        if cfg.gpu_queue:
+            start = max(now, self._gpu_free_at)
+            wait_ms = (start - now) * 1000.0
+            self._gpu_free_at = start + work_ms / 1000.0
+        ttft_ms = wait_ms + work_ms
+        m.record_request(ttft_ms, is_reuse, work_ms, wait_ms)
         self._pins[req.request_id] = pins
         return (ttft_ms + req.output_tokens * prof.decode_ms_per_token) / 1000.0
 
@@ -297,6 +313,7 @@ class EventSimulator:
         bid = f"b{self._block_seq:07d}"
         self._block_seq += 1
         block = self.collector.register_block(bid, size_mb=cfg.block_mb, location=Tier.EVICTED)
+        block.context_id = conv.context_id
         self._reset_block(block)
         block.pin_count += 1
         pins.append(bid)

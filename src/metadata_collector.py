@@ -18,7 +18,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, Iterable, Optional
+from typing import Dict, Hashable, Iterable, Optional
 
 from src.clock import Clock, SystemClock
 
@@ -53,6 +53,9 @@ class KVBlock:
         pin_count: Number of in-flight requests currently using this
             block. A pinned block must not be moved, compressed or
             evicted, because a running request is reading it.
+        context_id: The conversation (context) the block belongs to, when
+            the serving system knows it (None otherwise). Only policies that
+            decide per context (the EVICPRESS-style baseline) use it.
     """
 
     block_id: str
@@ -65,6 +68,7 @@ class KVBlock:
     compression_benefit_mb: float = 0.0
     compressed: bool = False
     pin_count: int = 0
+    context_id: Optional[Hashable] = None
 
     @property
     def pinned(self) -> bool:
