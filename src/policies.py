@@ -49,6 +49,7 @@ from src.metadata_collector import MetadataCollector, Tier
 from src.placement import PlacementResult, TierPlacementManager
 from src.signals import Signals
 from src.tuner import AdaptiveWeightTuner, TunerConfig
+from src.workload_monitor import MonitorConfig, WorkloadMonitor
 
 
 @dataclass
@@ -142,6 +143,7 @@ class MsAdaptivePolicy:
         controller_config: Optional[ControllerConfig] = None,
         tuner_config: Optional[TunerConfig] = None,
         recency_tau_s: float = 30.0,
+        monitor_config: Optional[MonitorConfig] = None,
     ) -> None:
         self.name = name
         engine = MsImportanceEngine(
@@ -171,8 +173,21 @@ class MsAdaptivePolicy:
                 clock=ctx.clock,
                 config=tuner_config,
             )
+        self.monitor: Optional[WorkloadMonitor] = None
+        if monitor_config is not None:
+            self.monitor = WorkloadMonitor(
+                signals=ctx.signals,
+                clock=ctx.clock,
+                collector=ctx.collector,
+                tracker=ctx.tracker,
+                engine=engine,
+                controller_config=self.controller.config,
+                config=monitor_config,
+            )
 
     def relieve(self) -> List[PlacementResult]:
+        if self.monitor is not None:
+            self.monitor.observe()
         if self.tuner is not None:
             self.tuner.maybe_step()
         return [
@@ -376,15 +391,20 @@ def ms_adaptive_spec(
     controller_config: Optional[ControllerConfig] = None,
     tuner_config: Optional[TunerConfig] = None,
     recency_tau_s: float = 30.0,
+    monitor_config: Optional[MonitorConfig] = None,
 ) -> PolicySpec:
-    """Millisecond cost model; pass ``tuner_config`` to enable the Adaptive Weight Tuner."""
+    """
+    Millisecond cost model; pass ``tuner_config`` to enable the Adaptive Weight
+    Tuner and ``monitor_config`` to enable the Workload Monitor.
+    """
 
     def build(ctx: PolicyContext) -> CachePolicy:
-        # Fresh copies per run: the tuner mutates params and controller config in place.
+        # Fresh copies per run: the tuner and the monitor mutate weights, params
+        # and the controller config in place.
         return MsAdaptivePolicy(
-            ctx, name, weights, replace(params) if params else None,
+            ctx, name, replace(weights) if weights else None, replace(params) if params else None,
             replace(controller_config) if controller_config else None,
-            tuner_config, recency_tau_s,
+            tuner_config, recency_tau_s, monitor_config,
         )
 
     return PolicySpec(name, build)
