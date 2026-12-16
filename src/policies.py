@@ -39,7 +39,7 @@ from typing import Callable, List, Optional, Protocol
 
 from src.baselines import BaselinePolicy, FIFOPolicy, LRUPolicy
 from src.clock import Clock
-from src.controller import ControllerConfig, PressureDrivenController
+from src.controller import ControlDecision, ControllerConfig, PressureDrivenController
 from src.costmodel import CostModel, MsImportanceEngine, MsParams
 from src.decision_engine import DecisionEngine
 from src.hardware import DEFAULT_PROFILE, ServingProfile
@@ -165,6 +165,7 @@ class MsAdaptivePolicy:
             config=controller_config,
         )
         self.engine = engine
+        self.last_decisions: List[ControlDecision] = []
         self.tuner: Optional[AdaptiveWeightTuner] = None
         if tuner_config is not None:
             self.tuner = AdaptiveWeightTuner(
@@ -191,6 +192,8 @@ class MsAdaptivePolicy:
             self.monitor.observe()
         if self.tuner is not None:
             self.tuner.maybe_step()
+        # Kept (last step only) so a dashboard can show why each action was taken.
+        self.last_decisions = self.controller.step()
         return [
             PlacementResult(
                 block_id=d.block_id,
@@ -199,7 +202,7 @@ class MsAdaptivePolicy:
                 freed_gpu_mb=d.freed_gpu_mb,
                 fallback_reason=d.fallback_reason,
             )
-            for d in self.controller.step()
+            for d in self.last_decisions
         ]
 
 
