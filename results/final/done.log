@@ -1,0 +1,15 @@
+long_context host-starved t4 exit=0 1683s
+zipf default assumed exit=0 2233s
+real host-starved t4 exit=0 2565s
+long_context default assumed exit=0 2840s
+long_context host-starved assumed exit=0 3318s
+zipf host-starved t4 exit=0 1094s
+zipf host-starved assumed exit=0 2161s
+bursty host-starved t4 exit=0 2336s
+real default assumed exit=0 6435s
+bursty default assumed exit=0 4041s
+uniform default assumed exit=0 3813s
+uniform host-starved t4 exit=0 1695s
+real host-starved assumed exit=0 7360s
+bursty host-starved assumed exit=0 4863s
+uniform host-starved assumed exit=0 4513s
