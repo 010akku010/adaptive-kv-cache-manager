@@ -3,7 +3,7 @@
 Implementation status: foundation hardening (Step 1), the event-driven simulator
 (Step 2), the millisecond cost model plus Adaptive Weight Tuner (Step 3) and the
 replay of real traces are complete and evaluated on held-out seeds. The real-hardware
-package (`src/gpu/`) is tested on CPU; its GPU runs are pending. vLLM integration is
+package (`src/gpu/`) is tested on CPU and has been run on a Kaggle T4 (`results/gpu/`). vLLM integration is
 future work.
 
 ## Modules in this package
@@ -36,9 +36,9 @@ future work.
 | Replay of real traces (ShareGPT conversations + BurstGPT arrivals) | `realtrace.py`, `scripts/fetch_traces.py` | ✅ Implemented + tested + evaluated |
 | int8 KV-block quantization (the real COMPRESS) | `gpu/kv_quant.py` | ✅ Implemented + tested |
 | Real-tensor placement (policies move real memory, unchanged) | `gpu/tensor_store.py` | ✅ Implemented + tested |
-| Real-model serving engine with a tiered KV cache (measured TTFT) | `gpu/engine.py` | ✅ Implemented + tested on CPU; GPU runs pending |
-| Hardware calibration (replaces the assumed numbers) | `gpu/calibrate.py`, `hardware.load_profile` | ✅ Implemented + tested on CPU; GPU runs pending |
-| Accuracy cost of compressed KV (perplexity, top-1, KL) | `gpu/quality.py` | ✅ Implemented + tested on CPU; GPU runs pending |
+| Real-model serving engine with a tiered KV cache (measured TTFT) | `gpu/engine.py` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
+| Hardware calibration (replaces the assumed numbers) | `gpu/calibrate.py`, `hardware.load_profile` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
+| Accuracy cost of compressed KV (perplexity, top-1, KL) | `gpu/quality.py` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
 | vLLM integration | — | Future work (reasons in `docs/GPU_GUIDE.md`) |
 
 ## How the pieces fit together

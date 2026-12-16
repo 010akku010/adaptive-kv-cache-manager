@@ -144,7 +144,7 @@ choose:
   - `quality.py` measures perplexity, top-1 agreement and KL with compressed blocks;
   - `kv_quant.py` is the int8 quantiser.
 - **Dashboard** (`dashboard.py`): a replayable HTML view of one run.
-- **Tests**: 316 automated tests; CI on Python 3.10-3.13.
+- **Tests**: 317 automated tests; CI on Python 3.10-3.13.
 
 ### 2.4 Baselines
 
