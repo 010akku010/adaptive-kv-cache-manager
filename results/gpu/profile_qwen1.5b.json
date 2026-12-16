@@ -1,0 +1,59 @@
+{
+  "name": "calibrated-Tesla_T4-Qwen/Qwen2.5-1.5B-Instruct",
+  "model": {
+    "name": "Qwen/Qwen2.5-1.5B-Instruct",
+    "num_layers": 28,
+    "num_kv_heads": 2,
+    "head_dim": 128,
+    "dtype_bytes": 2
+  },
+  "pcie_gb_per_s": 12.013145892982557,
+  "prefill_tokens_per_s": 4576.528806321973,
+  "decode_ms_per_token": 37.74730149984862,
+  "pcie_setup_ms": 0.016902390560931346,
+  "decompress_ms_per_mb": 0.21658870158679036,
+  "compression_savings": 0.46484375,
+  "request_overhead_ms": 2.0,
+  "measurements": {
+    "device": "Tesla T4",
+    "dtype": "torch.float16",
+    "torch": "2.11.0+cu130",
+    "block_mb": 0.458752,
+    "transfers": {
+      "sizes_mb": [
+        0.4588,
+        1.835,
+        7.34,
+        29.3601
+      ],
+      "h2d_ms": [
+        0.0619,
+        0.1654,
+        0.6243,
+        2.462
+      ],
+      "d2h_ms": [
+        0.0568,
+        0.1543,
+        0.5881,
+        2.3113
+      ],
+      "h2d_setup_ms": 0.016902390560931346,
+      "h2d_gb_per_s": 12.013145892982557,
+      "d2h_setup_ms": 0.015517161621650732,
+      "d2h_gb_per_s": 12.791520943021899
+    },
+    "compression": {
+      "compression_savings": 0.46484375,
+      "quantize_ms_per_mb": 0.6190599711920168,
+      "dequantize_ms_per_mb": 0.21658870158679036
+    },
+    "model": {
+      "block_recompute_ms": 35.49683150004057,
+      "decode_ms_per_token": 37.74730149984862,
+      "long_prefill_tokens_per_s": 4576.528806321973,
+      "block_recompute_tokens_per_s": 450.74445588141333
+    }
+  },
+  "forward_setup_ms": 32.000732015667666
+}

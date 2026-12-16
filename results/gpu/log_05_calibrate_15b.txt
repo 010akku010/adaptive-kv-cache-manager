@@ -1,0 +1,17 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]
+Loading weights:   0%|          | 1/338 [00:00<03:19,  1.69it/s]
+Loading weights:  40%|████      | 136/338 [00:00<00:00, 259.16it/s]
+Loading weights:  62%|██████▏   | 209/338 [00:00<00:00, 262.96it/s]
+Loading weights:  77%|███████▋  | 261/338 [00:01<00:00, 262.83it/s]
+Loading weights:  90%|████████▉ | 303/338 [00:01<00:00, 280.56it/s]
+Loading weights: 100%|██████████| 338/338 [00:01<00:00, 242.45it/s]
+block size                 0.459 MB
+PCIe host->GPU             12.01 GB/s + 0.017 ms setup
+PCIe GPU->host             12.79 GB/s
+recompute one block        35.50 ms (= 451 tokens/s)
+long prefill               4577 tokens/s
+decode                     37.75 ms/token
+int8 saving / dequantize   0.465 / 0.217 ms per MB
+wrote results/gpu/profile_qwen1.5b.json
