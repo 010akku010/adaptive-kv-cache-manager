@@ -132,9 +132,9 @@ class TestEngine(unittest.TestCase):
     def setUpClass(cls):
         cls.model = tiny_model()
 
-    def two_turns(self, spec, gpu_pool_mb=64.0, cpu_pool_mb=64.0):
+    def two_turns(self, spec, gpu_pool_mb=64.0, cpu_pool_mb=64.0, chunk=2048):
         engine = TieredKVEngine(self.model, spec, EngineConfig(gpu_pool_mb=gpu_pool_mb, cpu_pool_mb=cpu_pool_mb,
-                                                               warmup_s=0.0))
+                                                               warmup_s=0.0, prefill_chunk_tokens=chunk))
         g = torch.Generator().manual_seed(1)
         first = torch.randint(0, 128, (75,), generator=g).tolist()
         second = torch.randint(0, 128, (21,), generator=g).tolist()
@@ -156,6 +156,12 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(result.first_token, expected)
         self.assertEqual(result.host_hits, 5)
         self.assertGreater(engine.summary()["measured_h2d_count"], 0)
+
+    def test_chunked_prefill_gives_the_uncached_answer(self):
+        # 7-token chunks: the 75-token first turn, the reply and the recompute all span several passes.
+        for spec in (NULL_POLICY, EVICT_ALL):
+            engine, result, expected = self.two_turns(spec, chunk=7)
+            self.assertEqual(result.first_token, expected)
 
     def test_exact_recompute_gives_the_uncached_answer(self):
         engine, result, expected = self.two_turns(EVICT_ALL)
