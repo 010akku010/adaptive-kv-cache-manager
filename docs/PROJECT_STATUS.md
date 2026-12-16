@@ -38,8 +38,8 @@ built and how it works.
 | Evaluation harness with baseline comparisons | **Done**: multi-seed, held-out seeds, paired 95 % confidence intervals |
 | Live dashboard of tier decisions | **Done as a replay dashboard**: one HTML file that plays a run second by second (`src/dashboard.py`). Not a live Streamlit app |
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
-| Phase II report in the standard format | **Draft exists (v3, 10 Dec); must be updated** with the GPU results, the new features and the final numbers |
-| Paper for a conference | **Draft written** (`docs/report/conference/`); simulation numbers are being filled from the final run |
+| Phase II report in the standard format | **To do.** The v3 draft (10 Dec) is a short IEEE-style paper; the syllabus asks for the standard report format (30 marks) |
+| Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation and the third GPU run; author emails still to fill in |
 | Project diary / daily log (7 of the guide's 30 marks) | **Not in the repository.** The team must keep it; git history (about 30 dated commits) can support it |
 | Work breakdown and individual contributions | Team task: record who did what for the guide's 9-mark item |
 | Project expo, IPR | Optional |
@@ -66,11 +66,11 @@ built and how it works.
 | 2 | Memory Tracker, Metadata Collector, FIFO/LRU baselines | Done (Review 1) |
 | 3-4 | Importance Engine, Decision Engine, Workload Monitor, Weight Tuner | Done |
 | 4-5 | Placement Manager integration with vLLM | Placement done; real-GPU engine instead of vLLM |
-| 5 | Baseline comparison, experiments, dashboard, report | Experiments and dashboard done; final 10-seed run in progress (16 Dec); report and paper being written |
+| 5 | Baseline comparison, experiments, dashboard, report | Experiments, dashboard, final 10-seed evaluation, three GPU runs and the conference paper done (16 Dec); report to do |
 
 **Overall:** about 90 % of what was promised is built and measured. The open items are vLLM (a
-substitute exists and the reason is documented), the updated report, the diary and the final
-presentation.
+substitute exists and the reason is documented), the report in the standard format, the diary and
+the final presentation.
 
 ### 1.6 Work done on 16 December before writing the paper
 
