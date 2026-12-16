@@ -137,6 +137,7 @@ class EventSimulator:
         self._block_seq = 0
         self._h2d_free_at = 0.0  # when the host->GPU link is next idle
         self._gpu_free_at = 0.0  # when the GPU finishes queued TTFT work (gpu_queue only)
+        self._recomputes = 0  # blocks rebuilt so far (to find runs of recomputes)
         self._conversations = [_Conversation(context_id=i) for i in range(len(trace.initial_blocks))]
         self._pins: Dict[int, List[str]] = {}
 
@@ -213,11 +214,17 @@ class EventSimulator:
         new_tokens = 0
 
         if is_reuse:
+            in_run = False  # inside a run of recomputed blocks (one forward pass each run)
             for bid in list(conv.block_ids):
                 block = self.collector.get(bid)
                 block.pin_count += 1  # pin first: nothing may move it mid-read
                 pins.append(bid)
+                before = self._recomputes
                 access_ms += self._read_block(block, now, access_ms)
+                recomputed = self._recomputes > before
+                if recomputed and not in_run:
+                    access_ms += prof.forward_setup_ms
+                in_run = recomputed
                 self.signals.record_reuse_gap(now - block.last_access)
                 self.collector.record_access(bid)
         else:
@@ -231,7 +238,8 @@ class EventSimulator:
             self._create_block(conv, pins)
             new_tokens += cfg.block_tokens
 
-        work_ms = prof.request_overhead_ms + prof.prefill_ms(new_tokens) + access_ms
+        # One more forward pass prefills the new tokens and yields the first token.
+        work_ms = prof.request_overhead_ms + prof.forward_setup_ms + prof.prefill_ms(new_tokens) + access_ms
         wait_ms = 0.0
         if cfg.gpu_queue:
             start = max(now, self._gpu_free_at)
@@ -268,7 +276,8 @@ class EventSimulator:
         if block.location == Tier.CPU:
             wait_ms = max(0.0, self._h2d_free_at - t) * 1000.0
             xfer_ms = prof.transfer_ms(block.size_mb)
-            if cfg.selective_load and prof.prefill_ms(cfg.block_tokens) < wait_ms + xfer_ms:
+            if cfg.selective_load and (prof.prefill_ms(cfg.block_tokens) + prof.forward_setup_ms
+                                       < wait_ms + xfer_ms):
                 self.tracker.evict_block(block)  # drop the CPU copy, rebuild instead
                 return self._recompute_block(block)
 
@@ -295,6 +304,7 @@ class EventSimulator:
             self.metrics.record_oom()
             self.signals.record_oom()
         recompute_ms = prof.prefill_ms(cfg.block_tokens)
+        self._recomputes += 1
         self.metrics.record_recompute(recompute_ms)
         self.signals.record_recompute()
         return recompute_ms

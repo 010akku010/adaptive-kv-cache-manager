@@ -8,7 +8,7 @@
     "dtype_bytes": 2
   },
   "pcie_gb_per_s": 12.379369857495757,
-  "prefill_tokens_per_s": 539.8892626382732,
+  "prefill_tokens_per_s": 9614.954228451707,
   "decode_ms_per_token": 32.21869499999741,
   "pcie_setup_ms": 0.015619977623130166,
   "decompress_ms_per_mb": 0.5292434692172795,
@@ -54,5 +54,6 @@
       "long_prefill_tokens_per_s": 9614.954228451707,
       "block_recompute_tokens_per_s": 539.8892626382732
     }
-  }
+  },
+  "forward_setup_ms": 27.97163251563628
 }

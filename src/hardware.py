@@ -71,13 +71,18 @@ class ServingProfile:
     decompress_ms_per_mb: float = 0.05  # cost to dequantize a compressed block
     compression_savings: float = 0.5  # fraction of a block's size removed by COMPRESS
     request_overhead_ms: float = 2.0  # tokenization / scheduling per request
+    # Fixed cost of one model forward pass (kernel launches, framework overhead),
+    # paid once per pass however many tokens it processes. On small models it
+    # dominates short passes: on a T4 a 16-token pass of Qwen2.5-0.5B takes ~30 ms,
+    # of which ~28 ms is this. 0 = the token-proportional model used before.
+    forward_setup_ms: float = 0.0
 
     def transfer_ms(self, size_mb: float) -> float:
         """Time to move ``size_mb`` across PCIe in one direction."""
         return self.pcie_setup_ms + size_mb / self.pcie_gb_per_s
 
     def prefill_ms(self, tokens: float) -> float:
-        """Time to compute the KV cache for ``tokens`` tokens."""
+        """Marginal time to compute the KV cache for ``tokens`` tokens (excl. ``forward_setup_ms``)."""
         return tokens / self.prefill_tokens_per_s * 1000.0
 
     def block_size_mb(self, block_tokens: int) -> float:
@@ -142,6 +147,26 @@ def save_profile(profile: ServingProfile, path: str, measurements: Optional[Dict
         data["measurements"] = measurements
     with open(path, "w") as fh:
         json.dump(data, fh, indent=2)
+
+
+def refit_profile(path: str, out: Optional[str] = None) -> ServingProfile:
+    """
+    Re-derive a calibrated profile's prefill model from the raw measurements
+    it stores, without the GPU: ``prefill_tokens_per_s`` = long-prefill
+    throughput, ``forward_setup_ms`` = the one-block pass beyond its tokens'
+    share. (Profiles written before ``forward_setup_ms`` existed used the
+    one-block rate for every token.) Writes to ``out`` (default: in place).
+    """
+    with open(path) as fh:
+        data = json.load(fh)
+    speeds = data["measurements"]["model"]
+    block_tokens = round(speeds["block_recompute_tokens_per_s"] * speeds["block_recompute_ms"] / 1000.0)
+    rate = speeds["long_prefill_tokens_per_s"]
+    data["prefill_tokens_per_s"] = rate
+    data["forward_setup_ms"] = max(0.0, speeds["block_recompute_ms"] - block_tokens / rate * 1000.0)
+    with open(out or path, "w") as fh:
+        json.dump(data, fh, indent=2)
+    return profile_from_dict(data)
 
 
 def load_profile(path: str) -> ServingProfile:

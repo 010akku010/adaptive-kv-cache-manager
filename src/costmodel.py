@@ -113,8 +113,13 @@ class CostModel:
 
     @property
     def recompute_ms_per_mb(self) -> float:
-        """Cost of rebuilding one MB of KV cache from scratch."""
-        return self.profile.prefill_ms(self.block_tokens) / self.block_mb
+        """
+        Cost of rebuilding one MB of KV cache from scratch. A recomputed block is
+        priced as a pass of its own (``forward_setup_ms`` included): the
+        conservative estimate, since a block evicted now may come back alone.
+        """
+        p = self.profile
+        return (p.prefill_ms(self.block_tokens) + p.forward_setup_ms) / self.block_mb
 
     def uncompressed_mb(self, block: KVBlock) -> float:
         """Size the block has (or would have) when stored at full precision."""
