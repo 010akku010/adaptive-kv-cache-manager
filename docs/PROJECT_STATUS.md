@@ -17,7 +17,7 @@ built and how it works.
 | 3 | Tier Placement Manager across GPU/CPU | **Done** | `placement.py`; `gpu/tensor_store.py` applies every action to real tensors |
 | 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done** | Workload Monitor (`workload_monitor.py`); Adaptive Weight Tuner (`tuner.py`): quality budget, watermarks, host price by dual ascent |
 | 5 | Benchmark against FIFO, LRU and MTDS-style baselines | **Done, and extended** | Also LRU+offload, a static compress-first ladder and an EVICPRESS-style baseline: 21 policies in all |
-| 6 | Measurable improvement in GPU use and latency | **Done** | Measured on a real T4: 26 % lower mean TTFT and 73 % lower P99 than LRU offloading |
+| 6 | Measurable improvement in GPU use and latency | **Done** | Measured on a real T4: 18-22 % lower mean TTFT and 66-72 % lower P99 than LRU offloading (Qwen2.5-0.5B); 43-49 % lower mean TTFT with Qwen2.5-1.5B |
 
 ### 1.2 Metrics the abstract promised
 
@@ -76,8 +76,9 @@ presentation.
 
 1. **Collected the second Kaggle GPU run.** It had finished on 15 Dec but was never downloaded:
    - the new variants measured on a real T4 (5 seeds);
-   - a second, larger model (Qwen2.5-1.5B): calibration, accuracy cost, and 2 seeds of the
-     engine replay (the third seed ran out of GPU memory).
+   - a second, larger model (Qwen2.5-1.5B): calibration, accuracy cost, and 3 seeds of the
+     engine replay (run 3, after fixing the out-of-memory failure of run 2 with chunked prefill);
+   - a roomy-host replay (4 GB host pool, 3 seeds).
 2. **Fixed the simulator's recompute cost model.** Every forward pass now pays a fixed setup of
    about 28 ms on the T4. The old calibrated profile charged long prefills about 18 times too much.
 3. **Ran the final evaluation.** 21 policies, 10 held-out seeds, synthetic and real traffic,
@@ -160,8 +161,9 @@ choose:
 
 | Finding | Evidence |
 |---|---|
-| Real T4, Qwen2.5-0.5B, real traffic, 5 seeds: our engine with compress-and-migrate gets 40.5-42.6 ms mean TTFT, against LRU+offload 55.1, EVICPRESS-style 49.8 and MTDS-style ~93 (earlier run). P99 falls from 436 ms to 119-145 ms | `results/gpu/engine_real_v2.json` |
-| Real T4, Qwen2.5-1.5B (2 seeds): 124-135 ms with the fixed host price, against 228-382 for LRU+offload and 169-178 for EVICPRESS-style | `results/gpu/log_08_engine_real_15b.txt` |
+| Real T4, Qwen2.5-0.5B, real traffic, 5 seeds: our engine with compress-and-migrate gets 42.2-44.4 ms mean TTFT, against LRU+offload 53.8, EVICPRESS-style 51.3 and MTDS-style 77.8. P99 falls from 424 ms to 117-146 ms | `results/gpu/engine_real_v3_05b.json` |
+| Real T4, Qwen2.5-1.5B (3 seeds): 140-156 ms with compress-and-migrate, against 273 for LRU+offload, 203 for EVICPRESS-style and 289 for MTDS-style | `results/gpu/engine_real_v3_15b.json` |
+| Real T4, roomy host (4 GB, 3 seeds): nothing is recomputed and LRU+offload (39.2 ms) is as fast as anything; the fixed host price compresses for no gain (42.8 ms), the self-adjusting price does not (39.7 ms) | `results/gpu/engine_real_v3_05b_roomy.json` |
 | int8 KV blocks cost almost no accuracy: with every block compressed, perplexity changes by +0.07 % (0.5B) and −0.01 % (1.5B), and top-1 agreement is 99.6 % | `results/gpu/quality_*.json` |
 | The static compress-everything ladder matches our latency, but serves 81 % of reads from compressed blocks against our 32-48 % | same files |
 | Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm is significantly faster than LRU+offload in 14 (1 tie), than MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.06-3.2x that of LRU+offload | `results/final/summary.txt` |

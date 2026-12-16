@@ -66,7 +66,10 @@ evaluation, demo, packaging and CI, Phase II added:
   (`results/gpu/`):
   - int8 KV blocks change perplexity by less than 0.07 %;
   - on real traffic with Qwen2.5-0.5B, the engine with compress-and-migrate lowers mean TTFT by
-    about 26 % and P99 by about 73 % against LRU offloading.
+    18-22 % and P99 by 66-72 % against LRU offloading (43-49 % lower mean TTFT with Qwen2.5-1.5B);
+  - with a roomy host pool nothing is recomputed, and LRU offloading is as fast as anything;
+    the fixed host price then compresses for no gain (9 % slower), while the self-adjusting price
+    does not.
 - **Final evaluation:** 10 held-out seeds, both host regimes, and both the assumed and the measured
   T4 hardware (`results/final/`).
 

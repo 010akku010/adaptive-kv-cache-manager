@@ -1,0 +1,24 @@
+test_calibration_produces_a_loadable_profile (tests.test_gpu.TestCalibrationAndQuality.test_calibration_produces_a_loadable_profile) ... ok
+test_fit_line (tests.test_gpu.TestCalibrationAndQuality.test_fit_line) ... ok
+test_quality_baseline_is_exact_and_compression_is_measured (tests.test_gpu.TestCalibrationAndQuality.test_quality_baseline_is_exact_and_compression_is_measured) ... ok
+test_blocks_and_tail (tests.test_gpu.TestEngine.test_blocks_and_tail) ... ok
+test_chunked_prefill_gives_the_uncached_answer (tests.test_gpu.TestEngine.test_chunked_prefill_gives_the_uncached_answer) ... ok
+test_compress_migrate_round_trip_is_counted_and_consistent (tests.test_gpu.TestEngine.test_compress_migrate_round_trip_is_counted_and_consistent) ... ok
+test_compressed_reads_are_counted_and_state_stays_consistent (tests.test_gpu.TestEngine.test_compressed_reads_are_counted_and_state_stays_consistent) ... ok
+test_exact_recompute_gives_the_uncached_answer (tests.test_gpu.TestEngine.test_exact_recompute_gives_the_uncached_answer) ... ok
+test_host_round_trip_gives_the_uncached_answer (tests.test_gpu.TestEngine.test_host_round_trip_gives_the_uncached_answer) ... ok
+test_kept_blocks_give_the_uncached_answer (tests.test_gpu.TestEngine.test_kept_blocks_give_the_uncached_answer) ... ok
+test_replay_of_a_trace_under_memory_pressure (tests.test_gpu.TestEngine.test_replay_of_a_trace_under_memory_pressure) ... ok
+test_key_outlier_channel_does_not_wreck_other_channels (tests.test_gpu.TestKVQuant.test_key_outlier_channel_does_not_wreck_other_channels) ... ok
+test_memory_saving_matches_the_formula (tests.test_gpu.TestKVQuant.test_memory_saving_matches_the_formula) ... ok
+test_rejects_wrong_shape (tests.test_gpu.TestKVQuant.test_rejects_wrong_shape) ... ok
+test_round_trip_is_close (tests.test_gpu.TestKVQuant.test_round_trip_is_close) ... ok
+test_compress_migrate_quantizes_then_offloads (tests.test_gpu.TestTensorPlacement.test_compress_migrate_quantizes_then_offloads) ... ok
+test_fallback_to_evict_drops_the_tensor (tests.test_gpu.TestTensorPlacement.test_fallback_to_evict_drops_the_tensor) ... ok
+test_migrate_compress_evict_follow_the_bookkeeping (tests.test_gpu.TestTensorPlacement.test_migrate_compress_evict_follow_the_bookkeeping) ... ok
+test_promote_restores_the_exact_tensor (tests.test_gpu.TestTensorPlacement.test_promote_restores_the_exact_tensor) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 1.368s
+
+OK

@@ -1,0 +1,7 @@
+00_clone: OK in 0.0 min
+01_gpu_info: OK in 0.4 min
+02_install: OK in 0.5 min
+03_gpu_tests: OK in 0.4 min
+04_engine_05b_starved: OK in 28.9 min
+05_engine_15b_starved: OK in 41.7 min
+06_engine_05b_roomy: OK in 16.6 min
