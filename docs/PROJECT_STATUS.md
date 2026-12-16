@@ -80,7 +80,7 @@ presentation.
      engine replay (the third seed ran out of GPU memory).
 2. **Fixed the simulator's recompute cost model.** Every forward pass now pays a fixed setup of
    about 28 ms on the T4. The old calibrated profile charged long prefills about 18 times too much.
-3. **Started the final evaluation.** 21 policies, 10 held-out seeds, synthetic and real traffic,
+3. **Ran the final evaluation.** 21 policies, 10 held-out seeds, synthetic and real traffic,
    both host regimes, and both the assumed and the measured T4 hardware.
 4. **Investigated why Ladder 1 seemed to beat our engine on bursty traffic.** It doesn't: over 5
    seeds the two tie within noise. The dashboard showed one unlucky seed.
@@ -161,10 +161,10 @@ choose:
 | Finding | Evidence |
 |---|---|
 | Real T4, Qwen2.5-0.5B, real traffic, 5 seeds: our engine with compress-and-migrate gets 40.5-42.6 ms mean TTFT, against LRU+offload 55.1, EVICPRESS-style 49.8 and MTDS-style ~93 (earlier run). P99 falls from 436 ms to 119-145 ms | `results/gpu/engine_real_v2.json` |
-| Real T4, Qwen2.5-1.5B (2 seeds): 124-135 ms, against 228-382 for LRU+offload and 169-178 for EVICPRESS-style | `results/gpu/log_08_engine_real_15b.txt` |
+| Real T4, Qwen2.5-1.5B (2 seeds): 124-135 ms with the fixed host price, against 228-382 for LRU+offload and 169-178 for EVICPRESS-style | `results/gpu/log_08_engine_real_15b.txt` |
 | int8 KV blocks cost almost no accuracy: with every block compressed, perplexity changes by +0.07 % (0.5B) and −0.01 % (1.5B), and top-1 agreement is 99.6 % | `results/gpu/quality_*.json` |
 | The static compress-everything ladder matches our latency, but serves 81 % of reads from compressed blocks against our 32-48 % | same files |
-| The final simulation numbers (10 seeds) | being produced in `results/final/` |
+| Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm is significantly faster than LRU+offload in 14 (1 tie), than MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.06-3.2x that of LRU+offload | `results/final/summary.txt` |
 
 **Honest caveats:**
 - We are not on vLLM.
