@@ -263,7 +263,10 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         with open(args.json, "w") as fh:
             json.dump(data, fh)
         print(f"Recording written to {args.json}", file=sys.stderr)
-    replay(data, speed=args.speed)
+    # A Windows pipe defaults to cp1252, which has no block characters for the bars.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    replay(data, speed=args.speed, out=sys.stdout)
 
 
 if __name__ == "__main__":
