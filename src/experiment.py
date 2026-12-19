@@ -45,8 +45,8 @@ from dataclasses import replace
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from src.costmodel import MsParams
-from src.evicpress import evicpress_spec
 from src.eventsim import EventSimulator, SimConfig, SimResult
+from src.evicpress import evicpress_spec
 from src.hardware import PROFILES, load_profile
 from src.policies import (
     PolicySpec,

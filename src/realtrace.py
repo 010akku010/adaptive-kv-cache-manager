@@ -26,7 +26,9 @@ How a replay trace is built
    used less than ``min_think_time_s`` ago is skipped where possible, so a
    user does not send a new turn before reading the last reply.
 3. Each turn's context growth is the previous reply plus the new prompt,
-   converted to KV blocks of ``block_tokens`` tokens.
+   converted to KV blocks of ``block_tokens`` tokens. The simulator stores
+   the reply's part when decoding ends (see eventsim.py), so a turn reads
+   the previous reply from the cache and prefills only its prompt.
 
 What is real and what is modelled (state this in the report)
 ------------------------------------------------------------
@@ -333,7 +335,8 @@ def build_replay_trace(
         max_context_blocks=cfg.max_context_blocks,
         seed=cfg.seed,
     )
-    return Trace(config=workload, requests=requests, initial_blocks=initial_blocks)
+    return Trace(config=workload, requests=requests, initial_blocks=initial_blocks,
+                 growth_includes_reply=True)
 
 
 def replay_data_available(cfg: Optional[ReplayConfig] = None) -> bool:

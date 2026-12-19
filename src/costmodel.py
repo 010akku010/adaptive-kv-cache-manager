@@ -152,6 +152,10 @@ class MsParams:
     # Value of host memory relative to GPU memory's recompute-based price scale.
     # 0 disables the host shadow price (the engine's behaviour before it was added).
     cpu_price_multiplier: float = 0.0
+    # Host utilization below which host memory is free (0 = priced from the first MB, the
+    # original behaviour). The price then grows with ((u - knee) / (1 - knee)) ** exponent,
+    # so a host that is far from overflowing no longer pushes blocks into compression.
+    cpu_price_knee: float = 0.0
     # Offer the compound COMPRESS_MIGRATE action (False = the original four actions).
     compress_migrate: bool = False
     # Conversation-aware frequency: a block is as frequently used as its conversation
@@ -218,6 +222,9 @@ class MsImportanceEngine(AdaptiveImportanceEngine):
         if self._cpu_utilization is None or self.params.cpu_price_multiplier <= 0.0:
             return 0.0
         u = max(0.0, min(1.0, self._cpu_utilization()))
+        knee = self.params.cpu_price_knee
+        if knee > 0.0:
+            u = max(0.0, (u - knee) / (1.0 - knee)) if knee < 1.0 else 0.0
         return (
             self.params.cpu_price_multiplier
             * (u ** self.params.pressure_exponent)

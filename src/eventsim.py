@@ -22,6 +22,13 @@ Events are processed in time order from a priority queue:
   the sum of those block-access latencies (serial, i.e. conservative).
   While the request runs, its blocks are **pinned** so no policy can move
   them. A ``COMPLETE`` event unpins them after prefill + decode time.
+
+  In real-data replays (``Trace.growth_includes_reply``) the reply's KV is
+  written by decoding, as on a real server: its blocks join the conversation
+  when the request completes (or, at the latest, when the next turn arrives),
+  and the next turn prefills only its new prompt
+  (``SimConfig.reply_kv_on_decode``, the default). This matches the
+  real-GPU engine's replay block for block.
 * ``TICK``     -- the policy gets a chance to shed memory (proactively),
   and GPU utilization is sampled.
 
@@ -95,6 +102,12 @@ class SimConfig:
     cpu_low_watermark: float = 0.80
     gpu_queue: bool = False  # serve requests' TTFT work FCFS on one GPU (queueing delay)
     ttft_slo_ms: float = 500.0  # TTFT objective for goodput / SLO attainment
+    # Store a reply's KV when decoding finishes, as a real server does, so that the next turn
+    # reads it from the cache instead of prefilling it again. Applies to traces whose growth
+    # includes the previous reply (real-data replays); the turn then prefills only its prompt,
+    # exactly as the real-GPU engine's replay does. False = the reply joins the context only
+    # at the next turn (the behaviour before 17 Dec 2026).
+    reply_kv_on_decode: bool = True
 
     @property
     def block_mb(self) -> float:
@@ -116,6 +129,8 @@ class _Conversation:
     block_ids: List[str] = field(default_factory=list)
     created: bool = False
     context_id: int = -1
+    tokens: int = 0  # tokens in the context (reply_kv_on_decode only)
+    last_reply: int = 0  # length of the reply that joined the context last turn
 
 
 class EventSimulator:
@@ -140,6 +155,9 @@ class EventSimulator:
         self._recomputes = 0  # blocks rebuilt so far (to find runs of recomputes)
         self._conversations = [_Conversation(context_id=i) for i in range(len(trace.initial_blocks))]
         self._pins: Dict[int, List[str]] = {}
+        self._reply_kv = config.reply_kv_on_decode and getattr(trace, "growth_includes_reply", False)
+        self._replies: Dict[int, Tuple[int, int]] = {}  # request id -> (context id, reply tokens)
+        self._reply_of: Dict[int, int] = {}  # context id -> request id whose reply is pending
 
         self.policy = policy_spec.build(
             PolicyContext(
@@ -209,6 +227,9 @@ class EventSimulator:
         self.signals.record_request()
         conv = self._conversations[req.context_id]
         is_reuse = conv.created
+        pending = self._reply_of.get(req.context_id)
+        if pending is not None:  # the user has read the previous reply, so it is in the context
+            self._finish_reply(pending)
         pins: List[str] = []
         access_ms = 0.0
         new_tokens = 0
@@ -227,16 +248,31 @@ class EventSimulator:
                 in_run = recomputed
                 self.signals.record_reuse_gap(now - block.last_access)
                 self.collector.record_access(bid)
+        if self._reply_kv:
+            # Prefill only the new prompt: the previous reply is already in the cache.
+            bt = cfg.block_tokens
+            if not is_reuse:
+                conv.created = True
+                prompt = (self.trace.initial_blocks[req.context_id] + req.new_blocks) * bt
+            else:
+                prompt = max(1, req.new_blocks * bt - conv.last_reply)
+            conv.tokens += prompt
+            new_tokens = prompt
+            for _ in range(self._blocks_to_add(conv)):
+                self._create_block(conv, pins)
+            self._replies[req.request_id] = (req.context_id, req.output_tokens)
+            self._reply_of[req.context_id] = req.request_id
         else:
-            conv.created = True
-            for _ in range(self.trace.initial_blocks[req.context_id]):
+            if not is_reuse:
+                conv.created = True
+                for _ in range(self.trace.initial_blocks[req.context_id]):
+                    self._create_block(conv, pins)
+                    new_tokens += cfg.block_tokens
+
+            room = self.trace.config.max_context_blocks - len(conv.block_ids)
+            for _ in range(max(0, min(req.new_blocks, room))):
                 self._create_block(conv, pins)
                 new_tokens += cfg.block_tokens
-
-        room = self.trace.config.max_context_blocks - len(conv.block_ids)
-        for _ in range(max(0, min(req.new_blocks, room))):
-            self._create_block(conv, pins)
-            new_tokens += cfg.block_tokens
 
         # One more forward pass prefills the new tokens and yields the first token.
         work_ms = prof.request_overhead_ms + prof.forward_setup_ms + prof.prefill_ms(new_tokens) + access_ms
@@ -253,6 +289,27 @@ class EventSimulator:
     def _on_complete(self, request_id: int) -> None:
         for bid in self._pins.pop(request_id, []):
             self.collector.get(bid).pin_count -= 1
+        self._finish_reply(request_id)
+
+    def _finish_reply(self, request_id: int) -> None:
+        """Decoding has written the reply's KV: it joins the context (once)."""
+        reply = self._replies.pop(request_id, None)
+        if reply is not None:
+            if self._reply_of.get(reply[0]) == request_id:
+                del self._reply_of[reply[0]]
+            conv = self._conversations[reply[0]]
+            conv.tokens += reply[1]
+            conv.last_reply = reply[1]
+            pins: List[str] = []
+            for _ in range(self._blocks_to_add(conv)):
+                self._create_block(conv, pins)
+            for bid in pins:  # the request is over: nothing keeps them pinned
+                self.collector.get(bid).pin_count -= 1
+
+    def _blocks_to_add(self, conv: _Conversation) -> int:
+        """Blocks still missing for ``conv.tokens`` tokens (a partial block counts), up to the cap."""
+        target = min(self.trace.config.max_context_blocks, -(-conv.tokens // self.config.block_tokens))
+        return max(0, target - len(conv.block_ids))
 
     def _on_tick(self) -> None:
         self._run_policy()
