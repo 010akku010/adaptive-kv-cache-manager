@@ -20,7 +20,7 @@ pressure.
 python -m pip install -e ".[dev]"          # Python 3.10+; the core needs no packages
 kv-demo                                    # terminal demo: baseline vs adaptive engine, side by side
 open docs/demo/index.html                  # the same as an interactive page in the browser
-python -m unittest discover -s tests       # 325 tests, 3-10 min depending on the machine (those needing torch are skipped without it)
+python -m unittest discover -s tests       # 327 tests, 3-10 min depending on the machine (those needing torch are skipped without it)
 python -m src.experiment --seeds 3         # event-driven experiment, all synthetic workloads
 python -m src.experiment --workloads real --seeds 3     # replay of real traces (ShareGPT + BurstGPT)
 python -m src.analysis results/full_host_starved.json   # paired statistics on saved results
@@ -71,7 +71,10 @@ evaluation, demo, packaging and CI, Phase II added:
     18-22 % and P99 by 66-72 % against LRU offloading (43-49 % lower mean TTFT with Qwen2.5-1.5B);
   - with a roomy host pool nothing is recomputed, and LRU offloading is as fast as anything;
     the fixed host price then compresses for no gain (9 % slower), while the self-adjusting price
-    does not.
+    does not;
+  - a host price that is free below 50 % host utilization (`Ours-ms+host+cm+knee`, fourth run) ties
+    LRU offloading with a roomy host and keeps the gains with a small one (-18 % with Qwen2.5-0.5B,
+    -50 % with Qwen2.5-1.5B, the fastest policy measured there).
 - **Final evaluation:** 10 held-out seeds, both host regimes, and both the assumed and the measured
   T4 hardware (`results/final/`).
 

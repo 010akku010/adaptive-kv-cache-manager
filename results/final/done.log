@@ -13,3 +13,6 @@ uniform host-starved t4 exit=0 1695s
 real host-starved assumed exit=0 7360s
 bursty host-starved assumed exit=0 4863s
 uniform host-starved assumed exit=0 4513s
+real host-starved t4 exit=0 2451s
+real default assumed exit=0 17947s
+real host-starved assumed exit=0 19623s

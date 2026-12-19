@@ -1,4 +1,4 @@
-# Project status against the original plan (16 December 2026)
+# Project status against the original plan (19 December 2026)
 
 This document compares the project with what we promised: the approved abstract, the Zeroth Review plan
 (`Project_Full_Detail.docx`) and the KTU CSD416 Phase II syllabus. Part 2 explains what has been
@@ -39,7 +39,7 @@ built and how it works.
 | Live dashboard of tier decisions | **Done as a replay dashboard**: one HTML file that plays a run second by second (`src/dashboard.py`). Not a live Streamlit app |
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
 | Phase II report in the standard format | **To do.** The v3 draft (10 Dec) is a short IEEE-style paper; the syllabus asks for the standard report format (30 marks) |
-| Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation and the third GPU run; author emails still to fill in |
+| Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec) and the third and fourth GPU runs; author emails still to fill in |
 | Project diary / daily log (7 of the guide's 30 marks) | **Not in the repository.** The team must keep it; git history (about 30 dated commits) can support it |
 | Work breakdown and individual contributions | Team task: record who did what for the guide's 9-mark item |
 | Project expo, IPR | Optional |
@@ -66,7 +66,7 @@ built and how it works.
 | 2 | Memory Tracker, Metadata Collector, FIFO/LRU baselines | Done (Review 1) |
 | 3-4 | Importance Engine, Decision Engine, Workload Monitor, Weight Tuner | Done |
 | 4-5 | Placement Manager integration with vLLM | Placement done; real-GPU engine instead of vLLM |
-| 5 | Baseline comparison, experiments, dashboard, report | Experiments, dashboard, final 10-seed evaluation, three GPU runs and the conference paper done (16 Dec); report to do |
+| 5 | Baseline comparison, experiments, dashboard, report | Experiments, dashboard, final 10-seed evaluation, four GPU runs and the conference paper done (19 Dec); report to do |
 
 **Overall:** about 90 % of what was promised is built and measured. The open items are vLLM (a
 substitute exists and the reason is documented), the report in the standard format, the diary and
@@ -85,6 +85,20 @@ the final presentation.
    both host regimes, and both the assumed and the measured T4 hardware.
 4. **Investigated why Ladder 1 seemed to beat our engine on bursty traffic.** It doesn't: over 5
    seeds the two tie within noise. The dashboard showed one unlucky seed.
+
+### 1.7 Work done on 19 December
+
+1. **Simulator: a reply's KV is stored when decoding ends.** Real-traffic turns grow by "previous
+   reply + new prompt"; the simulator used to prefill the reply again on the next turn, which the
+   GPU engine (like any server) never does. The three real-traffic cells of the final evaluation
+   were re-run. The fixed-price variant now beats LRU+offload on real traffic with the T4 profile
+   (80.3 vs 98.6 ms) instead of tying it, which removes the simulator/GPU disagreement the paper
+   had left unexplained. It is now significantly faster than LRU+offload in all 15 configurations.
+2. **Host-price knee.** `Ours-ms+host+cm+knee`: host memory is free below 50 % utilization (knee
+   tuned on seeds 100-102). Kept out of `--set full` so the frozen 21-policy evaluation is unchanged.
+3. **Fourth Kaggle run** (`results/gpu/engine_real_v4_*.json`, `summary_run4.txt`): six policies,
+   both models, both host pools, in one session. See 2.5.
+4. **Paper updated** with both (new Table III), still 6 pages.
 
 ---
 
@@ -145,7 +159,7 @@ choose:
   - `quality.py` measures perplexity, top-1 agreement and KL with compressed blocks;
   - `kv_quant.py` is the int8 quantiser.
 - **Dashboard** (`dashboard.py`): a replayable HTML view of one run.
-- **Tests**: 325 automated tests; CI on Python 3.10, 3.11 and 3.13.
+- **Tests**: 327 automated tests; CI on Python 3.10, 3.11 and 3.13.
 
 ### 2.4 Baselines
 
@@ -164,9 +178,10 @@ choose:
 | Real T4, Qwen2.5-0.5B, real traffic, 5 seeds: our engine with compress-and-migrate gets 42.2-44.4 ms mean TTFT, against LRU+offload 53.8, EVICPRESS-style 51.3 and MTDS-style 77.8. P99 falls from 424 ms to 117-146 ms | `results/gpu/engine_real_v3_05b.json` |
 | Real T4, Qwen2.5-1.5B (3 seeds): 140-156 ms with compress-and-migrate, against 273 for LRU+offload, 203 for EVICPRESS-style and 289 for MTDS-style | `results/gpu/engine_real_v3_15b.json` |
 | Real T4, roomy host (4 GB, 3 seeds): nothing is recomputed and LRU+offload (39.2 ms) is as fast as anything; the fixed host price compresses for no gain (42.8 ms), the self-adjusting price does not (39.7 ms) | `results/gpu/engine_real_v3_05b_roomy.json` |
+| Real T4, fourth run: the knee variant ties LRU+offload with a 4 GB host (0.5B: 38.1 vs 37.7 ms, no compressed reads; the fixed price is 41.3) and keeps the small-host gains (0.5B: 43.4 vs 53.1 ms; 1.5B, 5 seeds: 119.5 vs 237.8 ms, fastest of six). +dual is as good in both regimes (41.1 and 38.3 ms with 0.5B) | `results/gpu/summary_run4.txt` |
 | int8 KV blocks cost almost no accuracy: with every block compressed, perplexity changes by +0.07 % (0.5B) and −0.01 % (1.5B), and top-1 agreement is 99.6 % | `results/gpu/quality_*.json` |
 | The static compress-everything ladder matches our latency, but serves 81 % of reads from compressed blocks against our 32-48 % | same files |
-| Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm is significantly faster than LRU+offload in 14 (1 tie), than MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.06-3.2x that of LRU+offload | `results/final/summary.txt` |
+| Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm is significantly faster than LRU+offload and MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.18-3.2x that of LRU+offload | `results/final/summary.txt` |
 
 **Honest caveats:**
 - We are not on vLLM.
