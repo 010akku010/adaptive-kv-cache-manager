@@ -476,7 +476,7 @@ def load_model(name: str, dtype: str = "float16") -> Any:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
-    from src.experiment import ALL_WORKLOADS, build_trace, full_policy_specs
+    from src.experiment import ALL_WORKLOADS, build_trace, extra_policy_specs, full_policy_specs
     from src.hardware import load_profile
 
     p = argparse.ArgumentParser(description="Replay a trace on a real model with a tiered, policy-managed KV cache.")
@@ -500,7 +500,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     model = load_model(args.model, args.dtype)
     device = next(model.parameters()).device.type
     profile = load_profile(args.profile_file) if args.profile_file else None
-    specs = {s.name: s for s in full_policy_specs()}
+    specs = {s.name: s for s in full_policy_specs() + extra_policy_specs()}
     wanted = [n.strip() for n in args.policies.split(",")]
     unknown = [n for n in wanted if n not in specs]
     if unknown:

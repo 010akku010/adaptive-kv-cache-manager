@@ -90,6 +90,9 @@ TUNER_BUDGETS = (0.1, 0.2, 0.4, 0.6, 1.0)
 LADDER_FRACTIONS = (0.25, 0.5, 1.0)
 HOST_PRICE_BUDGETS = (0.2, 0.4, 0.6)
 HOST_PRICE_MULTIPLIER = 2.0  # chosen on tuning seeds 100-102
+# Host utilization below which host memory is free; 0.5 chosen on tuning seeds 100-102
+# (0, 0.25, 0.5, 0.75 and 0.9 tried on five cells, after the final evaluation).
+HOST_PRICE_KNEE = 0.5
 
 
 def scale_load(workload: Workload, factor: float) -> Workload:
@@ -148,6 +151,19 @@ def full_policy_specs() -> List[PolicySpec]:
                                          session_aware=True)),
     ]
     return specs
+
+
+def extra_policy_specs() -> List[PolicySpec]:
+    """
+    Variants added after the final evaluation was frozen. They are not in
+    ``--set full`` (so its 21 policies stay as reported) but the GPU engine and
+    ``--set extra`` can run them.
+    """
+    return [
+        ms_adaptive_spec("Ours-ms+host+cm+knee",
+                         params=MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True,
+                                         cpu_price_knee=HOST_PRICE_KNEE)),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -274,8 +290,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--profile-file", default=None,
                         help="calibrated profile JSON from src.gpu.calibrate (overrides --profile)")
     parser.add_argument("--regime", default="default", choices=sorted(REGIMES), help="platform regime")
-    parser.add_argument("--set", dest="policy_set", default="basic", choices=["basic", "full"],
-                        help="'basic' = Ours + 4 baselines; 'full' = the whole final evaluation")
+    parser.add_argument("--set", dest="policy_set", default="basic", choices=["basic", "full", "extra"],
+                        help="'basic' = Ours + 4 baselines; 'full' = the whole final evaluation; "
+                             "'extra' = full plus the variants added after it")
     parser.add_argument("--jobs", type=int, default=1, help="worker processes (needs the fork start method)")
     parser.add_argument("--gpu-queue", action="store_true",
                         help="queue requests' TTFT work on one GPU (TTFT includes waiting; see eventsim.py)")
@@ -306,7 +323,10 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     if args.slo_ms is not None:
         sim_config = replace(sim_config, ttft_slo_ms=args.slo_ms)
 
-    specs = full_policy_specs() if args.policy_set == "full" else default_policy_specs()
+    if args.policy_set == "basic":
+        specs = default_policy_specs()
+    else:
+        specs = full_policy_specs() + (extra_policy_specs() if args.policy_set == "extra" else [])
     results = run_experiment(workloads, specs, list(range(args.seeds)), sim_config, processes=args.jobs)
     print(format_report(results, args.regime))
     if args.out:

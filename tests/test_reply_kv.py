@@ -96,5 +96,24 @@ class TestHostPriceKnee(unittest.TestCase):
         self.assertAlmostEqual(self.price(1.0, 0.5), 10.0)  # a full host costs the same as without a knee
 
 
+class TestKneePolicy(unittest.TestCase):
+    """The knee variant is runnable by name but stays out of the frozen final evaluation."""
+
+    def test_registered_as_extra_only(self):
+        from src.experiment import HOST_PRICE_KNEE, extra_policy_specs, full_policy_specs
+        full = {s.name for s in full_policy_specs()}
+        extra = {s.name: s for s in extra_policy_specs()}
+        self.assertEqual(len(full), 21)
+        self.assertIn("Ours-ms+host+cm+knee", extra)
+        self.assertFalse(full & set(extra))
+        self.assertEqual(HOST_PRICE_KNEE, 0.5)
+
+    def test_runs_in_the_simulator(self):
+        from src.experiment import extra_policy_specs
+        spec = extra_policy_specs()[0]
+        _, result = run(two_turns(), spec)
+        self.assertEqual(result.metrics.gpu_hits, 4)  # roomy toy pools: same reuse as with no policy
+
+
 if __name__ == "__main__":
     unittest.main()
