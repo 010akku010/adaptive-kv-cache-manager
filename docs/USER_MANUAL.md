@@ -43,6 +43,32 @@ python -m src.demo --json recording.json        # save the recording
 | `--speed` | Playback speed; `0` prints all frames immediately |
 | `--json FILE` | Also save the recording |
 
+### The live dashboard
+
+Watch the decision engine and up to three other policies handle the same traffic while it runs.
+
+```bash
+pip install -e ".[live]"                          # FastAPI and uvicorn
+python -m src.live                                # bursty traffic, scarce host memory, 5x speed
+python -m src.live --workload real --regime default --speed 2 \
+    --policies "Ours-ms+host+cm+knee,LRU+offload"
+```
+
+Open http://127.0.0.1:8000. The page shows memory per tier, the traffic class, actions per second,
+TTFT per policy, the latest decisions with their Net Utility, and running totals; it adds a second
+every second. Drag the slider back to look at an earlier moment; drag it to the right end to follow
+the run again.
+
+| Option | Meaning |
+|---|---|
+| `--workload`, `--regime`, `--seed`, `--duration` | The traffic and memory, as for experiments |
+| `--policies` | Comma list of policy names (at most four read well) |
+| `--speed` | Simulated seconds per real second |
+| `--host`, `--port` | Where to serve (default 127.0.0.1:8000) |
+
+Pacing only slows the simulator down: a live run ends with exactly the numbers of an unpaced run.
+`python -m src.dashboard` writes the same panels to one HTML file for replaying a finished run.
+
 ## 2. Run an experiment
 
 ```bash

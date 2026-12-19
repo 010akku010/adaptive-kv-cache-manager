@@ -57,7 +57,11 @@ evaluation, demo, packaging and CI, Phase II added:
   - conversation-aware frequency;
   - throughput metrics (GPU-time capacity, goodput);
   - an overhead benchmark;
-  - a replayable dashboard: `python -m src.dashboard`, then open `results/dashboard.html`.
+  - a replayable dashboard: `python -m src.dashboard`, then open `results/dashboard.html`;
+  - a live dashboard of tier decisions as they are made (FastAPI): `pip install -e ".[live]"`,
+    `python -m src.live`, then open http://127.0.0.1:8000;
+  - the proposal's regret rule in the Adaptive Weight Tuner: a migrated block read back within 10 s
+    raises the migration-cost weight (`TunerConfig.adapt_weights`).
 - **More baselines:** an EVICPRESS-style joint compression/eviction baseline (Feng et al., 2025) next to
   FIFO, LRU, LRU+offload, MTDS-style and a static compress-first ladder (21 policies in all).
 - **Real traffic:** ShareGPT conversations arriving on BurstGPT timing (`src/realtrace.py`). As on a real

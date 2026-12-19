@@ -288,12 +288,15 @@ class TieredKVEngine:
                 j = i
                 while j < len(conv.block_ids) and self.collector.get(conv.block_ids[j]).location == Tier.EVICTED:
                     j += 1
+                for k in range(i, j):
+                    self.signals.record_block_read(conv.block_ids[k], now)
                 chunks += self._recompute(conv, i, j, chunks)
                 result.recomputed += j - i
                 i = j
                 continue
 
             self.signals.record_reuse_gap(now - block.last_access)
+            self.signals.record_block_read(block.block_id, now)
             self.collector.record_access(block.block_id)
             if block.location == Tier.GPU:
                 self.metrics.record_gpu_hit(block.compressed)
@@ -395,7 +398,9 @@ class TieredKVEngine:
         return self.tracker.can_fit(Tier.GPU, size_mb)
 
     def _run_policy(self) -> None:
+        now = self.clock.now()
         for result in self.policy.relieve():
+            self.signals.record_action(result.block_id, result.executed_action, now)
             d2h = self.placement.timings_ms["d2h"]
             moved_mb = offloaded_mb(self.collector, result)
             transfer_ms = d2h[-1] if moved_mb and d2h else 0.0

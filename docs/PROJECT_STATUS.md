@@ -15,7 +15,7 @@ built and how it works.
 | 1 | Adaptive importance score from five factors (recency, frequency, migration cost, compression benefit, GPU pressure) | **Done** | `importance_engine.py`, then re-expressed in milliseconds in `costmodel.py` |
 | 2 | Cost-benefit decision engine (keep / migrate / compress / evict), **integrated with vLLM** | **Engine done; vLLM not done** | A fifth action, compress-and-migrate, was added. A real-GPU engine on Hugging Face Transformers replaces vLLM (see 1.4) |
 | 3 | Tier Placement Manager across GPU/CPU | **Done** | `placement.py`; `gpu/tensor_store.py` applies every action to real tensors |
-| 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done** | Workload Monitor (`workload_monitor.py`); Adaptive Weight Tuner (`tuner.py`): quality budget, watermarks, host price by dual ascent |
+| 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done** | Workload Monitor (`workload_monitor.py`); Adaptive Weight Tuner (`tuner.py`): quality budget, watermarks, host price by dual ascent, and the proposal's regret rule (a migrated block fetched back within 10 s raises the migration-cost weight) |
 | 5 | Benchmark against FIFO, LRU and MTDS-style baselines | **Done, and extended** | Also LRU+offload, a static compress-first ladder and an EVICPRESS-style baseline: 21 policies in all |
 | 6 | Measurable improvement in GPU use and latency | **Done** | Measured on a real T4: 18-22 % lower mean TTFT and 66-72 % lower P99 than LRU offloading (Qwen2.5-0.5B); 43-49 % lower mean TTFT with Qwen2.5-1.5B |
 
@@ -36,7 +36,7 @@ built and how it works.
 |---|---|
 | Working prototype | **Done** (simulator and real-GPU engine), **but not on vLLM** |
 | Evaluation harness with baseline comparisons | **Done**: multi-seed, held-out seeds, paired 95 % confidence intervals |
-| Live dashboard of tier decisions | **Done as a replay dashboard**: one HTML file that plays a run second by second (`src/dashboard.py`). Not a live Streamlit app |
+| Live dashboard of tier decisions | **Done** (20 Dec): `src/live.py` serves the decisions live with FastAPI while the policies run; `src/dashboard.py` writes the same panels to one HTML file for replay |
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
 | Phase II report in the standard format | **To do.** The v3 draft (10 Dec) is a short IEEE-style paper; the syllabus asks for the standard report format (30 marks) |
 | Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec) and the third and fourth GPU runs; author emails still to fill in |
@@ -53,10 +53,11 @@ built and how it works.
   2. Its prefix cache recomputes every block after the first missing one, so per-block eviction
      needs a position-dependent cost (future work).
   3. Kaggle's free T4 time is limited.
-- **Live dashboard.** It replays a run rather than showing one live. It shows the same panels
-  (memory per tier, traffic class, actions, decision log with each action's net utility).
-- **Tech stack.** FastAPI, Streamlit and Docker were not needed. The core needs only the Python
-  standard library.
+- **SSD tier.** Dropped by the team: the project tiers GPU and host memory only, as the
+  proposal's scope line ("single-GPU <-> CPU tiering") already says.
+- **Tech stack.** The live dashboard uses FastAPI (optional extra `live`), and one page serves both
+  live and replay, so Streamlit was not needed. Docker was not needed. The core needs only the
+  Python standard library.
 
 ### 1.5 Timeline against the plan
 
@@ -143,6 +144,9 @@ choose:
    - raises or lowers the quality penalty so that the share of compressed reads stays within the
      operator's budget;
    - optionally adjusts the host-memory price by dual ascent;
+   - optionally corrects the importance weights from outcomes (the proposal's regret rule): when
+     more than 25 % of migrated blocks are read again within 10 s, the migration-cost weight is
+     raised; regretted compressions lower the compression-benefit weight;
    - lowers the watermarks after out-of-memory events.
 
 ### 2.3 Platforms the same policy code runs on

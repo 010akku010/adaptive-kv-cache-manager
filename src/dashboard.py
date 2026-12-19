@@ -48,6 +48,10 @@ from src.workload_monitor import WorkloadMonitor
 
 ACTIONS = ("COMPRESS", "MIGRATE", "COMPRESS_MIGRATE", "EVICT")
 MAX_LOG = 20000  # decision-log entries kept per policy (the earliest are kept)
+# Run totals shown in the headline tiles and the comparison table.
+SUMMARY_KEYS = ("reuse_ttft_mean_ms", "reuse_ttft_p99_ms", "ttft_mean_ms", "recompute_ratio", "compressed_read_ratio",
+                "gpu_hit_ratio", "capacity_rps", "oom_events", "forced_evictions", "compressions", "migrations",
+                "compress_migrations", "evictions", "migrated_out_mb", "swapped_in_mb")
 
 
 class RecordingPolicy:
@@ -134,10 +138,7 @@ def record(trace, spec: PolicySpec, config: SimConfig, sample_s: float = 1.0) ->
     result = sim.run()
     rec._sample(trace.config.duration_s)
     s = result.summary
-    keys = ("reuse_ttft_mean_ms", "reuse_ttft_p99_ms", "ttft_mean_ms", "recompute_ratio", "compressed_read_ratio",
-            "gpu_hit_ratio", "capacity_rps", "oom_events", "forced_evictions", "compressions", "migrations",
-            "compress_migrations", "evictions", "migrated_out_mb", "swapped_in_mb")
-    return {"name": spec.name, "summary": {k: s.get(k) for k in keys}, "samples": rec.samples, "log": rec.log}
+    return {"name": spec.name, "summary": {k: s.get(k) for k in SUMMARY_KEYS}, "samples": rec.samples, "log": rec.log}
 
 
 def build_dashboard(workload: str, regime: str, policies: Sequence[str], duration: Optional[float] = None,
