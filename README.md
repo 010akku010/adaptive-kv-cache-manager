@@ -20,7 +20,7 @@ pressure.
 python -m pip install -e ".[dev]"          # Python 3.10+; the core needs no packages
 kv-demo                                    # terminal demo: baseline vs adaptive engine, side by side
 open docs/demo/index.html                  # the same as an interactive page in the browser
-python -m unittest discover -s tests       # 317 tests, 3-6 min depending on the machine (those needing torch are skipped without it)
+python -m unittest discover -s tests       # 325 tests, 3-10 min depending on the machine (those needing torch are skipped without it)
 python -m src.experiment --seeds 3         # event-driven experiment, all synthetic workloads
 python -m src.experiment --workloads real --seeds 3     # replay of real traces (ShareGPT + BurstGPT)
 python -m src.analysis results/full_host_starved.json   # paired statistics on saved results
@@ -60,7 +60,9 @@ evaluation, demo, packaging and CI, Phase II added:
   - a replayable dashboard: `python -m src.dashboard`, then open `results/dashboard.html`.
 - **More baselines:** an EVICPRESS-style joint compression/eviction baseline (Feng et al., 2025) next to
   FIFO, LRU, LRU+offload, MTDS-style and a static compress-first ladder (21 policies in all).
-- **Real traffic:** ShareGPT conversations arriving on BurstGPT timing (`src/realtrace.py`).
+- **Real traffic:** ShareGPT conversations arriving on BurstGPT timing (`src/realtrace.py`). As on a real
+  server, a reply's KV is stored when decoding ends, so the next turn prefills only its new prompt
+  (`SimConfig.reply_kv_on_decode`).
 - **Real hardware:** a Hugging Face engine (`src/gpu/`) where the unchanged policies move, quantise and
   recompute real KV tensors, with calibration, accuracy and real-replay results on a Kaggle T4
   (`results/gpu/`):
