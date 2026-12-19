@@ -32,6 +32,18 @@ Mechanisms
    gaps. Our experiments found this a weak lever, so it is disabled unless
    asked for; it is kept for the ablation study.
 
+4. **Host-memory price (optional, off by default).**  The engine's host
+   shadow price (``MsParams.cpu_price_multiplier``) says how dear a MB parked
+   on the host is. A fixed value is right for one host size only: too low and
+   the engine floods a small host, whose LRU then drops blocks that are later
+   recomputed; too high and a roomy host sits idle while blocks are evicted.
+   The rule is the same dual-ascent step as the quality budget, on a
+   different constraint: the share of block reads that coincide with a host
+   eviction (``cpu_evictions / accesses``) must stay under a budget. Over
+   budget -> raise the price; comfortably under -> lower it. The price is a
+   Lagrange multiplier for "the host does not overflow", found online
+   instead of hand-set per machine.
+
 Design choices (and why)
 ------------------------
 * **Rule-based feedback, not learned.**  Each adjustment has a stated cause
@@ -96,6 +108,15 @@ class TunerConfig:
     tau_min_s: float = 1.0
     tau_max_s: float = 600.0
 
+    # 4. Host-memory price (off by default).
+    adapt_host_price: bool = False
+    max_host_eviction_ratio: float = 0.02  # host evictions per block read
+    host_slack: float = 0.5
+    host_raise_factor: float = 1.5
+    host_lower_factor: float = 1.15
+    host_price_min: float = 0.05  # the multiplier never drops to 0 once the rule is on
+    host_price_max: float = 50.0
+
     def __post_init__(self) -> None:
         if self.window_s <= 0:
             raise ValueError("window_s must be positive")
@@ -115,6 +136,14 @@ class TunerConfig:
             raise ValueError("tau_smoothing must be in (0, 1]")
         if self.tau_min_s <= 0 or self.tau_max_s < self.tau_min_s:
             raise ValueError("require 0 < tau_min_s <= tau_max_s")
+        if not 0.0 <= self.max_host_eviction_ratio <= 1.0:
+            raise ValueError("max_host_eviction_ratio must be in [0, 1]")
+        if not 0.0 < self.host_slack < 1.0:
+            raise ValueError("host_slack must be in (0, 1)")
+        if self.host_raise_factor <= 1.0 or self.host_lower_factor <= 1.0:
+            raise ValueError("host raise/lower factors must be > 1")
+        if not 0.0 < self.host_price_min <= self.host_price_max:
+            raise ValueError("require 0 < host_price_min <= host_price_max")
 
 
 @dataclass(frozen=True)
@@ -128,6 +157,7 @@ class TunerRecord:
     high_watermark: float
     low_watermark: float
     reasons: tuple = ()
+    cpu_price_multiplier: float = 0.0
 
 
 def quantile(values: List[float], q: float) -> float:
@@ -191,6 +221,8 @@ class AdaptiveWeightTuner:
             self._adapt_watermarks(stats, reasons)
         if cfg.adapt_tau:
             self._adapt_tau(reasons)
+        if cfg.adapt_host_price:
+            self._adapt_host_price(stats, reasons)
 
         record = TunerRecord(
             time_s=now,
@@ -200,6 +232,7 @@ class AdaptiveWeightTuner:
             high_watermark=self.controller_config.high_watermark,
             low_watermark=self.controller_config.low_watermark,
             reasons=tuple(reasons),
+            cpu_price_multiplier=self.engine.params.cpu_price_multiplier,
         )
         self.history.append(record)
         return record
@@ -226,6 +259,25 @@ class AdaptiveWeightTuner:
         if abs(new - old) > 1e-12:
             params.quality_penalty_ms = new
             reasons.append(f"quality_penalty {old:.2f}->{new:.2f}ms ({cause})")
+
+    def _adapt_host_price(self, stats: WindowStats, reasons: List[str]) -> None:
+        cfg, params = self.config, self.engine.params
+        if stats.accesses < cfg.min_accesses:
+            return
+        ratio, budget = stats.cpu_evictions / stats.accesses, cfg.max_host_eviction_ratio
+        old = params.cpu_price_multiplier
+        if ratio > budget:
+            new = max(old, cfg.host_price_min) * cfg.host_raise_factor
+            cause = f"host evictions {ratio:.3f}/read over budget {budget:.3f}"
+        elif ratio < budget * cfg.host_slack:
+            new = old / cfg.host_lower_factor
+            cause = f"host evictions {ratio:.3f}/read well under budget {budget:.3f}"
+        else:
+            return
+        new = min(cfg.host_price_max, max(cfg.host_price_min, new))
+        if abs(new - old) > 1e-12:
+            params.cpu_price_multiplier = new
+            reasons.append(f"host price x{old:.2f}->x{new:.2f} ({cause})")
 
     def _adapt_watermarks(self, stats: WindowStats, reasons: List[str]) -> None:
         cfg, cc = self.config, self.controller_config

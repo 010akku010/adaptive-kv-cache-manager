@@ -78,6 +78,10 @@ class Trace:
     config: WorkloadConfig
     requests: List[Request] = field(default_factory=list)
     initial_blocks: List[int] = field(default_factory=list)  # per context id
+    # True when a request's ``new_blocks`` include the previous turn's reply, i.e. the trace
+    # models replies as joining the context at the next turn (real-data replays). Synthetic
+    # traces model growth abstractly and leave this False.
+    growth_includes_reply: bool = False
 
     @property
     def total_initial_blocks(self) -> int:

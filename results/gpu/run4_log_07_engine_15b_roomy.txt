@@ -1,0 +1,33 @@
+
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]
+Loading weights:   0%|          | 1/338 [00:00<00:57,  5.89it/s]
+Loading weights:  15%|█▌        | 52/338 [00:00<00:01, 228.10it/s]
+Loading weights:  26%|██▌       | 87/338 [00:00<00:00, 259.29it/s]
+Loading weights:  35%|███▍      | 117/338 [00:00<00:00, 273.21it/s]
+Loading weights:  43%|████▎     | 147/338 [00:00<00:00, 268.78it/s]
+Loading weights:  52%|█████▏    | 176/338 [00:00<00:00, 267.59it/s]
+Loading weights:  60%|██████    | 204/338 [00:00<00:00, 260.30it/s]
+Loading weights:  68%|██████▊   | 231/338 [00:00<00:00, 261.32it/s]
+Loading weights:  76%|███████▋  | 258/338 [00:01<00:00, 259.63it/s]
+Loading weights:  86%|████████▌ | 291/338 [00:01<00:00, 266.37it/s]
+Loading weights:  94%|█████████▍| 318/338 [00:01<00:00, 261.55it/s]
+Loading weights: 100%|██████████| 338/338 [00:01<00:00, 261.16it/s]
+seed 0  LRU+offload                  reuse TTFT mean     60.2 ms  GPU hit 0.309  recompute 0.000  compressed reads 0.000  (62 s)
+seed 0  EVICPRESS-style              reuse TTFT mean     59.5 ms  GPU hit 0.282  recompute 0.000  compressed reads 0.000  (61 s)
+seed 0  Ladder 1                     reuse TTFT mean     66.3 ms  GPU hit 0.576  recompute 0.000  compressed reads 0.996  (64 s)
+seed 0  Ours-ms+host+cm              reuse TTFT mean     67.4 ms  GPU hit 0.439  recompute 0.000  compressed reads 0.842  (66 s)
+seed 0  Ours-ms+cm+dual              reuse TTFT mean     60.5 ms  GPU hit 0.269  recompute 0.000  compressed reads 0.029  (61 s)
+seed 0  Ours-ms+host+cm+knee         reuse TTFT mean     62.2 ms  GPU hit 0.297  recompute 0.000  compressed reads 0.315  (64 s)
+seed 1  LRU+offload                  reuse TTFT mean     48.0 ms  GPU hit 0.182  recompute 0.001  compressed reads 0.000  (58 s)
+seed 1  EVICPRESS-style              reuse TTFT mean     48.0 ms  GPU hit 0.416  recompute 0.001  compressed reads 0.000  (59 s)
+seed 1  Ladder 1                     reuse TTFT mean     58.0 ms  GPU hit 0.435  recompute 0.000  compressed reads 1.000  (61 s)
+seed 1  Ours-ms+host+cm              reuse TTFT mean     55.6 ms  GPU hit 0.533  recompute 0.000  compressed reads 0.969  (62 s)
+seed 1  Ours-ms+cm+dual              reuse TTFT mean     49.8 ms  GPU hit 0.230  recompute 0.000  compressed reads 0.099  (59 s)
+seed 1  Ours-ms+host+cm+knee         reuse TTFT mean     54.9 ms  GPU hit 0.296  recompute 0.000  compressed reads 0.519  (62 s)
+seed 2  LRU+offload                  reuse TTFT mean     59.0 ms  GPU hit 0.161  recompute 0.007  compressed reads 0.000  (62 s)
+seed 2  EVICPRESS-style              reuse TTFT mean     57.2 ms  GPU hit 0.212  recompute 0.007  compressed reads 0.000  (61 s)
+seed 2  Ladder 1                     reuse TTFT mean     63.4 ms  GPU hit 0.446  recompute 0.000  compressed reads 1.000  (65 s)
+seed 2  Ours-ms+host+cm              reuse TTFT mean     62.7 ms  GPU hit 0.409  recompute 0.000  compressed reads 0.926  (66 s)
+seed 2  Ours-ms+cm+dual              reuse TTFT mean     54.9 ms  GPU hit 0.207  recompute 0.000  compressed reads 0.088  (63 s)
+seed 2  Ours-ms+host+cm+knee         reuse TTFT mean     59.0 ms  GPU hit 0.302  recompute 0.000  compressed reads 0.509  (65 s)
+wrote results/gpu/engine_real_v4_15b_roomy.json

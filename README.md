@@ -20,7 +20,7 @@ pressure.
 python -m pip install -e ".[dev]"          # Python 3.10+; the core needs no packages
 kv-demo                                    # terminal demo: baseline vs adaptive engine, side by side
 open docs/demo/index.html                  # the same as an interactive page in the browser
-python -m unittest discover -s tests       # 251 tests, 2-6 min depending on the machine (16 need torch, skipped without it)
+python -m unittest discover -s tests       # 327 tests, 3-10 min depending on the machine (those needing torch are skipped without it)
 python -m src.experiment --seeds 3         # event-driven experiment, all synthetic workloads
 python -m src.experiment --workloads real --seeds 3     # replay of real traces (ShareGPT + BurstGPT)
 python -m src.analysis results/full_host_starved.json   # paired statistics on saved results
@@ -46,18 +46,36 @@ real model. See [`docs/GPU_GUIDE.md`](docs/GPU_GUIDE.md).
 
 ## Status
 
-Implementation complete. On top of the decision pipeline, controller, baselines, event-driven simulator,
-millisecond cost model, Adaptive Weight Tuner, held-out statistical evaluation, demo, packaging, CI and
-documentation, Phase II added:
+The implementation is complete; see [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) for a comparison with
+the original plan. Besides the decision pipeline, controller, baselines, simulator, cost model, tuner,
+evaluation, demo, packaging and CI, Phase II added:
 
-- **Replay of real traces**: real ShareGPT conversations arriving on real BurstGPT timing (`src/realtrace.py`),
-  evaluated with the same 17 policies and held-out seeds.
-- **A real-hardware engine** (`src/gpu/`): a Hugging Face model serving multi-turn conversations with a
-  tiered KV cache, where every policy (unchanged) moves, int8-compresses and evicts real tensors and TTFT
-  is measured; tested on CPU, including that its output equals the uncached model's.
-- **Calibration** of every hardware number the simulator assumes, and **measurement of the accuracy
-  cost** of compressed KV blocks (perplexity, top-1 agreement, KL divergence).
+- **The full Zeroth Review pipeline:**
+  - a Workload Monitor (steady / bursty / long-context / high-concurrency);
+  - a fifth action, COMPRESS_MIGRATE (int8-compress, then offload);
+  - a host-memory price that the tuner can adjust online (dual ascent);
+  - conversation-aware frequency;
+  - throughput metrics (GPU-time capacity, goodput);
+  - an overhead benchmark;
+  - a replayable dashboard: `python -m src.dashboard`, then open `results/dashboard.html`.
+- **More baselines:** an EVICPRESS-style joint compression/eviction baseline (Feng et al., 2025) next to
+  FIFO, LRU, LRU+offload, MTDS-style and a static compress-first ladder (21 policies in all).
+- **Real traffic:** ShareGPT conversations arriving on BurstGPT timing (`src/realtrace.py`). As on a real
+  server, a reply's KV is stored when decoding ends, so the next turn prefills only its new prompt
+  (`SimConfig.reply_kv_on_decode`).
+- **Real hardware:** a Hugging Face engine (`src/gpu/`) where the unchanged policies move, quantise and
+  recompute real KV tensors, with calibration, accuracy and real-replay results on a Kaggle T4
+  (`results/gpu/`):
+  - int8 KV blocks change perplexity by less than 0.07 %;
+  - on real traffic with Qwen2.5-0.5B, the engine with compress-and-migrate lowers mean TTFT by
+    18-22 % and P99 by 66-72 % against LRU offloading (43-49 % lower mean TTFT with Qwen2.5-1.5B);
+  - with a roomy host pool nothing is recomputed, and LRU offloading is as fast as anything;
+    the fixed host price then compresses for no gain (9 % slower), while the self-adjusting price
+    does not;
+  - a host price that is free below 50 % host utilization (`Ours-ms+host+cm+knee`, fourth run) ties
+    LRU offloading with a roomy host and keeps the gains with a small one (-18 % with Qwen2.5-0.5B,
+    -50 % with Qwen2.5-1.5B, the fastest policy measured there).
+- **Final evaluation:** 10 held-out seeds, both host regimes, and both the assumed and the measured
+  T4 hardware (`results/final/`).
 
-What remains is running the GPU tools on a GPU (about one Kaggle session; see
-[`docs/GPU_GUIDE.md`](docs/GPU_GUIDE.md)). vLLM integration is future work, for the reasons given there.
-See [`src/README.md`](src/README.md) for results and their known limitations.
+vLLM integration remains future work, for the reasons given in [`docs/GPU_GUIDE.md`](docs/GPU_GUIDE.md).

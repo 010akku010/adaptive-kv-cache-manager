@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adaptive Multi-Tier KV Cache Manager: dashboard</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e2e2df;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececea; --axis: #b9b9b5;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --cursor: #191919; --future: rgba(246,246,244,0.72);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a; --axis: #4a4a4a;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --cursor: #efefef; --future: rgba(17,17,17,0.72);
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a; --axis: #4a4a4a;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --cursor: #efefef; --future: rgba(17,17,17,0.72);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px 24px 40px; }
+h1 { font-size: 20px; margin: 0 0 2px; font-weight: 600; }
+h2 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+.sub, .note { color: var(--text-secondary); font-size: 12.5px; }
+.note { margin: 0 0 8px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 16px 0;
+  padding: 10px 12px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+  position: sticky; top: 0; z-index: 5; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: transparent; color: var(--text-primary); padding: 6px 10px; cursor: pointer;
+  font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--grid); font-weight: 600; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.btn { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); border-radius: 8px;
+  padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+input[type=range] { flex: 1 1 240px; min-width: 200px; accent-color: var(--s1); }
+.time { font-variant-numeric: tabular-nums; min-width: 92px; color: var(--text-secondary); font-size: 13px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .u { font-size: 12px; color: var(--text-secondary); font-weight: 400; margin-left: 2px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--text-primary); margin: 4px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
+svg .lbl { fill: var(--text-primary); font-size: 11.5px; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.14);
+  display: none; z-index: 20; max-width: 280px; }
+.tip b { font-weight: 600; }
+.tip .row { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 500; }
+.scroll { max-height: 300px; overflow: auto; }
+details { margin-top: 6px; } summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; }
+.pill { display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); font-size: 11.5px; }
+.empty { color: var(--text-secondary); font-size: 12.5px; padding: 8px 0; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <h1>Adaptive Multi-Tier KV Cache Manager: dashboard</h1>
+  <div class="sub" id="sub"></div>
+
+  <div class="controls">
+    <span class="sub">Policy</span>
+    <div class="seg" id="policySeg" role="group" aria-label="Policy"></div>
+    <button class="btn" id="play" aria-label="Play">&#9654; Play</button>
+    <input type="range" id="slider" min="0" max="100" step="1" value="100" aria-label="Time">
+    <span class="time" id="timeLbl"></span>
+    <button class="btn" id="theme" aria-label="Toggle dark mode">Theme</button>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid">
+    <div class="card wide">
+      <h2>Memory in use</h2>
+      <p class="note">Share of the GPU and host KV pools in use. The controller starts shedding at the upper dashed line and stops at the lower one.</p>
+      <div class="legend" id="memLegend"></div>
+      <div id="memChart"></div>
+      <h2 style="margin-top:10px">Traffic class (Workload Monitor)</h2>
+      <div class="legend" id="classLegend"></div>
+      <div id="classStrip"></div>
+      <details><summary>Data table</summary><div class="scroll" id="memTable"></div></details>
+    </div>
+    <div class="card">
+      <h2>Actions per second</h2>
+      <p class="note">What the policy did to free GPU memory, by kind.</p>
+      <div class="legend" id="actLegend"></div>
+      <div id="actChart"></div>
+      <details><summary>Data table</summary><div class="scroll" id="actTable"></div></details>
+    </div>
+    <div class="card">
+      <h2>Mean time to first token, all policies</h2>
+      <p class="note">Per-second mean over requests finishing their first token in that second (after warm-up).</p>
+      <div class="legend" id="ttftLegend"></div>
+      <div id="ttftChart"></div>
+      <details><summary>Data table</summary><div class="scroll" id="ttftTable"></div></details>
+    </div>
+    <div class="card wide">
+      <h2>Decision log at the cursor</h2>
+      <p class="note" id="logNote"></p>
+      <div class="scroll" id="log"></div>
+    </div>
+    <div class="card wide">
+      <h2>All policies, whole run</h2>
+      <div id="compare"></div>
+    </div>
+  </div>
+  <div class="tip" id="tip"></div>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const SLOTS = ["--s1", "--s2", "--s3", "--s4"];
+const ACTIONS = ["COMPRESS", "MIGRATE", "COMPRESS_MIGRATE", "EVICT"];
+const CLASSES = ["steady", "bursty", "long_context", "high_concurrency"];
+const CLASS_NAMES = {steady: "Steady", bursty: "Bursty", long_context: "Long context", high_concurrency: "High concurrency"};
+const css = v => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = v => v == null ? "–" : (v * 100).toFixed(1) + "%";
+const NS = "http://www.w3.org/2000/svg";
+let sel = 0, cursor = DATA.duration_s, playing = null;
+const tip = $("tip");
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function legend(id, items) {
+  $(id).innerHTML = items.map(([name, color]) =>
+    `<span><i class="swatch" style="background:var(${color})"></i>${name}</span>`).join("");
+}
+function showTip(evt, html) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = evt.clientX + 14, y = evt.clientY + 14;
+  if (x + w > innerWidth - 8) x = evt.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = evt.clientY - h - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+function nearest(samples, t) {
+  let lo = 0, hi = samples.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (samples[mid].t < t) lo = mid + 1; else hi = mid; }
+  if (lo > 0 && Math.abs(samples[lo - 1].t - t) < Math.abs(samples[lo].t - t)) lo--;
+  return lo;
+}
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+}
+
+// A time-axis frame: returns {svg, x, y, plot} and draws grid + axes.
+function frame(container, height, yMax, yFmt, opts = {}) {
+  container.innerHTML = "";
+  const W = Math.max(320, container.clientWidth), H = height;
+  const m = {l: 46, r: opts.right || 16, t: 8, b: 24};
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": opts.label || ""}, container);
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const x = t => m.l + (t / DATA.duration_s) * pw;
+  const y = v => m.t + ph - (v / yMax) * ph;
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const v = yMax * i / ticks;
+    el("line", {x1: m.l, x2: m.l + pw, y1: y(v), y2: y(v), stroke: i ? css("--grid") : css("--axis"), "stroke-width": 1}, svg);
+    el("text", {x: m.l - 6, y: y(v) + 4, "text-anchor": "end"}, svg).textContent = yFmt(v);
+  }
+  const step = niceMax(DATA.duration_s / 6);
+  for (let t = 0; t <= DATA.duration_s + 1e-9; t += step)
+    el("text", {x: x(t), y: H - 6, "text-anchor": "middle"}, svg).textContent = t.toFixed(0) + " s";
+  if (DATA.warmup_s > 0 && opts.warmup)
+    el("rect", {x: m.l, y: m.t, width: x(DATA.warmup_s) - m.l, height: ph, fill: css("--grid"), opacity: 0.6}, svg);
+  return {svg, x, y, m, pw, ph, W, H};
+}
+function cursorLayer(f) {
+  const cx = f.x(cursor);
+  if (cursor < DATA.duration_s)
+    el("rect", {x: cx, y: f.m.t, width: f.m.l + f.pw - cx, height: f.ph, fill: css("--future")}, f.svg);
+  el("line", {x1: cx, x2: cx, y1: f.m.t, y2: f.m.t + f.ph, stroke: css("--cursor"), "stroke-width": 1.5}, f.svg);
+}
+function linePath(points, f) {
+  let d = "", pen = false;
+  for (const [t, v] of points) {
+    if (v == null) { pen = false; continue; }
+    d += (pen ? "L" : "M") + f.x(t).toFixed(1) + "," + f.y(v).toFixed(1); pen = true;
+  }
+  return d;
+}
+function hoverLayer(f, samplesFor, html) {
+  const hit = el("rect", {x: f.m.l, y: 0, width: f.pw, height: f.H, fill: "transparent"}, f.svg);
+  const cross = el("line", {y1: f.m.t, y2: f.m.t + f.ph, stroke: css("--axis"), "stroke-width": 1, visibility: "hidden"}, f.svg);
+  hit.addEventListener("mousemove", evt => {
+    const r = f.svg.getBoundingClientRect();
+    const t = ((evt.clientX - r.left) * (f.W / r.width) - f.m.l) / f.pw * DATA.duration_s;
+    const s = samplesFor(), i = nearest(s, t);
+    if (!s.length) return;
+    cross.setAttribute("x1", f.x(s[i].t)); cross.setAttribute("x2", f.x(s[i].t)); cross.setAttribute("visibility", "visible");
+    showTip(evt, html(s[i], i));
+  });
+  hit.addEventListener("mouseleave", () => { cross.setAttribute("visibility", "hidden"); hideTip(); });
+}
+function table(id, cols, rows) {
+  $(id).innerHTML = "<table><thead><tr>" + cols.map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>" +
+    rows.map(r => "<tr>" + r.map(v => `<td>${v}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
+}
+
+const run = () => DATA.runs[sel];
+const upTo = s => s.filter(r => r.t <= cursor + 1e-9);
+
+function drawTiles() {
+  const r = run(), s = r.summary, past = upTo(r.samples);
+  const lastLabel = past.length ? past[past.length - 1].label : "steady";
+  const tiles = [
+    ["Mean reuse TTFT (run)", fmt(s.reuse_ttft_mean_ms), "ms"],
+    ["P99 reuse TTFT (run)", fmt(s.reuse_ttft_p99_ms, 0), "ms"],
+    ["Reads recomputed", pct(s.recompute_ratio), ""],
+    ["Reads from compressed data", pct(s.compressed_read_ratio), ""],
+    ["GPU-time capacity", fmt(s.capacity_rps, 1), "req/s"],
+    ["Traffic now", CLASS_NAMES[lastLabel] || lastLabel, ""],
+  ];
+  $("tiles").innerHTML = tiles.map(([k, v, u]) =>
+    `<div class="tile"><div class="k">${k}</div><div class="v">${v}<span class="u">${u}</span></div></div>`).join("");
+}
+
+function drawMemory() {
+  const r = run(), past = upTo(r.samples);
+  legend("memLegend", [["GPU", "--s1"], ["Host (CPU)", "--s2"]]);
+  const f = frame($("memChart"), 210, 1, v => (v * 100).toFixed(0) + "%", {label: "Memory in use over time", right: 74});
+  for (const [v, name] of [[DATA.high_watermark, "start shedding"], [DATA.low_watermark, "stop"]]) {
+    el("line", {x1: f.m.l, x2: f.m.l + f.pw, y1: f.y(v), y2: f.y(v), stroke: css("--text-secondary"), "stroke-dasharray": "4 4", "stroke-width": 1}, f.svg);
+    el("text", {x: f.m.l + f.pw + 6, y: f.y(v) + 4}, f.svg).textContent = name;
+  }
+  for (const [key, slot] of [["gpu", "--s1"], ["cpu", "--s2"]])
+    el("path", {d: linePath(past.map(p => [p.t, p[key]]), f), fill: "none", stroke: css(slot), "stroke-width": 2, "stroke-linejoin": "round"}, f.svg);
+  cursorLayer(f);
+  hoverLayer(f, () => r.samples, s =>
+    `<b>${s.t.toFixed(0)} s</b><div class="row"><i class="swatch" style="background:var(--s1)"></i>GPU ${pct(s.gpu)}</div>` +
+    `<div class="row"><i class="swatch" style="background:var(--s2)"></i>Host ${pct(s.cpu)}</div>`);
+  table("memTable", ["Time (s)", "GPU", "Host", "Traffic", "Requests", "Recomputed", "Compressed"],
+    r.samples.map(s => [s.t.toFixed(0), pct(s.gpu), pct(s.cpu), CLASS_NAMES[s.label] || s.label, s.requests, pct(s.recompute), pct(s.compressed)]));
+}
+
+function drawClasses() {
+  const r = run(), past = upTo(r.samples);
+  legend("classLegend", CLASSES.map((c, i) => [CLASS_NAMES[c], SLOTS[i]]));
+  const c = $("classStrip"); c.innerHTML = "";
+  const W = Math.max(320, c.clientWidth), H = 40, l = 46, rgt = 74, pw = W - l - rgt;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Traffic class over time"}, c);
+  const x = t => l + t / DATA.duration_s * pw;
+  let start = 0;
+  for (let i = 0; i < past.length; i++) {
+    const s = past[i], next = past[i + 1];
+    if (next && next.label === s.label) continue;
+    const t0 = past[start].t, t1 = next ? next.t : s.t;
+    const seg = el("rect", {x: x(t0), y: 4, width: Math.max(1, x(t1) - x(t0) - 2), height: 18, rx: 4,
+      fill: css(SLOTS[CLASSES.indexOf(s.label)] || "--axis")}, svg);
+    const label = CLASS_NAMES[s.label] || s.label;
+    seg.addEventListener("mousemove", e => showTip(e, `<b>${label}</b><br>${t0.toFixed(0)}–${t1.toFixed(0)} s`));
+    seg.addEventListener("mouseleave", hideTip);
+    start = i + 1;
+  }
+  el("line", {x1: x(cursor), x2: x(cursor), y1: 0, y2: 26, stroke: css("--cursor"), "stroke-width": 1.5}, svg);
+}
+
+function drawActions() {
+  const r = run(), past = upTo(r.samples);
+  legend("actLegend", ACTIONS.map((a, i) => [a, SLOTS[i]]));
+  const total = s => ACTIONS.reduce((n, a) => n + (s[a] || 0), 0);
+  const yMax = niceMax(Math.max(1, ...r.samples.map(total)));
+  const f = frame($("actChart"), 200, yMax, v => v.toFixed(0), {label: "Actions per second"});
+  const bw = Math.max(1, f.pw / Math.max(1, r.samples.length) - (r.samples.length > 150 ? 0 : 2));
+  for (const s of past) {
+    let base = 0;
+    ACTIONS.forEach((a, i) => {
+      const n = s[a] || 0; if (!n) return;
+      const y0 = f.y(base), y1 = f.y(base + n);
+      el("rect", {x: f.x(s.t) - bw / 2, y: y1, width: bw, height: Math.max(0.5, y0 - y1 - (bw > 3 ? 1 : 0)), fill: css(SLOTS[i])}, f.svg);
+      base += n;
+    });
+  }
+  cursorLayer(f);
+  hoverLayer(f, () => r.samples, s => `<b>${s.t.toFixed(0)} s</b>` + ACTIONS.map((a, i) =>
+    `<div class="row"><i class="swatch" style="background:var(${SLOTS[i]})"></i>${a} ${s[a] || 0}</div>`).join(""));
+  table("actTable", ["Time (s)", ...ACTIONS], r.samples.map(s => [s.t.toFixed(0), ...ACTIONS.map(a => s[a] || 0)]));
+}
+
+function drawTTFT() {
+  const runs = DATA.runs.slice(0, 4);
+  legend("ttftLegend", runs.map((r, i) => [r.name, SLOTS[i]]));
+  const all = runs.flatMap(r => r.samples.map(s => s.ttft).filter(v => v != null));
+  const sorted = all.slice().sort((a, b) => a - b);
+  const yMax = niceMax(sorted.length ? sorted[Math.floor(sorted.length * 0.98)] : 1);
+  const f = frame($("ttftChart"), 200, yMax, v => v.toFixed(0) + " ms", {label: "Mean TTFT per second, all policies", warmup: true});
+  runs.forEach((r, i) => {
+    const pts = upTo(r.samples).map(s => [s.t, s.ttft == null ? null : Math.min(s.ttft, yMax)]);
+    el("path", {d: linePath(pts, f), fill: "none", stroke: css(SLOTS[i]), "stroke-width": i === sel ? 2 : 1.5,
+      opacity: i === sel ? 1 : 0.55, "stroke-linejoin": "round"}, f.svg);
+  });
+  cursorLayer(f);
+  hoverLayer(f, () => runs[0].samples, (s0, idx) => `<b>${s0.t.toFixed(0)} s</b>` + runs.map((r, i) => {
+    const s = r.samples[Math.min(idx, r.samples.length - 1)];
+    return `<div class="row"><i class="swatch" style="background:var(${SLOTS[i]})"></i>${r.name}: ${s && s.ttft != null ? fmt(s.ttft) + " ms" : "–"}</div>`;
+  }).join(""));
+  const n = Math.max(...runs.map(r => r.samples.length));
+  const rows = [];
+  for (let k = 0; k < n; k++) rows.push([(runs[0].samples[k] || {}).t?.toFixed(0) ?? k, ...runs.map(r => r.samples[k] && r.samples[k].ttft != null ? fmt(r.samples[k].ttft) : "–")]);
+  table("ttftTable", ["Time (s)", ...runs.map(r => r.name)], rows);
+}
+
+function drawLog() {
+  const r = run();
+  let i = r.log.length;
+  while (i > 0 && r.log[i - 1][0] > cursor + 1e-9) i--;
+  const rows = r.log.slice(Math.max(0, i - 40), i).reverse();
+  const hasWhy = r.log.some(e => e[4] != null);
+  $("logNote").textContent = rows.length
+    ? `The ${rows.length} most recent actions before ${cursor.toFixed(1)} s` + (hasWhy
+      ? ". Net Utility = benefit − cost of the chosen action, in milliseconds of expected delay saved."
+      : ". This baseline does not compute a utility per action, so only the action is shown.")
+    : `No action before ${cursor.toFixed(1)} s.`;
+  if (!rows.length) { $("log").innerHTML = ""; return; }
+  const cols = ["Time (s)", "Block", "Action", ...(hasWhy ? ["Net Utility (ms)", "Importance", "GPU before → after"] : ["GPU before"]), "Note"];
+  table("log", cols, rows.map(e => {
+    const act = e[3] === e[2] ? e[3] : `${e[3]} <span class="sub">(asked ${e[2]})</span>`;
+    const why = hasWhy ? [fmt(e[4], 3), fmt(e[5], 3), `${pct(e[6])} → ${pct(e[7])}`] : [pct(e[6])];
+    return [e[0].toFixed(1), e[1], act, ...why, e[8] ? `<span class="pill">${e[8].replace(/_/g, " ")}</span>` : ""];
+  }));
+}
+
+function drawCompare() {
+  const cols = ["Policy", "Mean reuse TTFT (ms)", "P99 (ms)", "Recomputed", "Compressed reads", "Capacity (req/s)", "Compress", "Offload", "Compress+offload", "Evict", "OOM"];
+  table("compare", cols, DATA.runs.map((r, i) => {
+    const s = r.summary;
+    const name = `<span style="display:inline-flex;align-items:center;gap:6px">${i < 4 ? `<i class="swatch" style="background:var(${SLOTS[i]})"></i>` : ""}${r.name}</span>`;
+    return [name, fmt(s.reuse_ttft_mean_ms), fmt(s.reuse_ttft_p99_ms, 0), pct(s.recompute_ratio), pct(s.compressed_read_ratio),
+      fmt(s.capacity_rps), s.compressions ?? 0, s.migrations - (s.compress_migrations || 0), s.compress_migrations ?? 0, s.evictions ?? 0, s.oom_events ?? 0];
+  }));
+}
+
+function drawAll() {
+  $("timeLbl").textContent = `${cursor.toFixed(0)} / ${DATA.duration_s.toFixed(0)} s`;
+  drawTiles(); drawMemory(); drawClasses(); drawActions(); drawTTFT(); drawLog();
+}
+
+function init() {
+  const prof = DATA.profile.replace(/^calibrated-/, "measured ");
+  $("sub").textContent = `Workload ${DATA.workload.replace(/_/g, " ")} · ${DATA.regime} memory (GPU ${DATA.gpu_mb} MB, host ${DATA.cpu_mb} MB) · ` +
+    `seed ${DATA.seed} · ${DATA.requests} requests over ${DATA.duration_s} s · hardware model: ${prof} · first ${DATA.warmup_s} s are warm-up (not measured)`;
+  $("policySeg").innerHTML = DATA.runs.map((r, i) =>
+    `<button aria-pressed="${i === sel}" data-i="${i}">${i < 4 ? `<i class="swatch" style="background:var(${SLOTS[i]})"></i>` : ""}${r.name}</button>`).join("");
+  $("policySeg").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    sel = +b.dataset.i;
+    [...$("policySeg").children].forEach((c, i) => c.setAttribute("aria-pressed", i === sel));
+    drawAll();
+  };
+  const slider = $("slider");
+  slider.max = Math.round(DATA.duration_s); slider.value = slider.max;
+  slider.oninput = () => { cursor = +slider.value; drawAll(); };
+  $("play").onclick = () => {
+    if (playing) { clearInterval(playing); playing = null; $("play").innerHTML = "&#9654; Play"; return; }
+    if (cursor >= DATA.duration_s) cursor = 0;
+    $("play").innerHTML = "&#10073;&#10073; Pause";
+    const stepS = Math.max(1, DATA.duration_s / 300);
+    playing = setInterval(() => {
+      cursor = Math.min(DATA.duration_s, cursor + stepS); slider.value = cursor; drawAll();
+      if (cursor >= DATA.duration_s) $("play").click();
+    }, 50);
+  };
+  $("theme").onclick = () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    drawAll(); drawCompare();
+  };
+  drawCompare(); drawAll();
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawAll, 120); });
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+# Project status against the original plan (19 December 2026)
+
+This document compares the project with what we promised: the approved abstract, the Zeroth Review plan
+(`Project_Full_Detail.docx`) and the KTU CSD416 Phase II syllabus. Part 2 explains what has been
+built and how it works.
+
+---
+
+## Part 1: Where the project stands
+
+### 1.1 Objectives of the Zeroth Review plan
+
+| # | Objective | Status | Notes |
+|---|---|---|---|
+| 1 | Adaptive importance score from five factors (recency, frequency, migration cost, compression benefit, GPU pressure) | **Done** | `importance_engine.py`, then re-expressed in milliseconds in `costmodel.py` |
+| 2 | Cost-benefit decision engine (keep / migrate / compress / evict), **integrated with vLLM** | **Engine done; vLLM not done** | A fifth action, compress-and-migrate, was added. A real-GPU engine on Hugging Face Transformers replaces vLLM (see 1.4) |
+| 3 | Tier Placement Manager across GPU/CPU | **Done** | `placement.py`; `gpu/tensor_store.py` applies every action to real tensors |
+| 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done** | Workload Monitor (`workload_monitor.py`); Adaptive Weight Tuner (`tuner.py`): quality budget, watermarks, host price by dual ascent |
+| 5 | Benchmark against FIFO, LRU and MTDS-style baselines | **Done, and extended** | Also LRU+offload, a static compress-first ladder and an EVICPRESS-style baseline: 21 policies in all |
+| 6 | Measurable improvement in GPU use and latency | **Done** | Measured on a real T4: 18-22 % lower mean TTFT and 66-72 % lower P99 than LRU offloading (Qwen2.5-0.5B); 43-49 % lower mean TTFT with Qwen2.5-1.5B |
+
+### 1.2 Metrics the abstract promised
+
+| Metric | Status |
+|---|---|
+| GPU memory utilisation | Reported (`mean_gpu_util`, saturation ratio) |
+| Cache hit ratio | Reported (GPU hit ratio and GPU+host hit ratio) |
+| Time-to-first-token | Reported (mean, P50, P99), simulated and measured on a GPU |
+| Throughput | Reported since 15 Dec: GPU-time capacity (requests/s), goodput, SLO attainment; optional GPU queue model |
+| Migration overhead | Reported (MB migrated and swapped in, transfer time, PCIe queue wait) |
+| "Minimal runtime overhead" | Measured (`src/overhead.py`): microseconds per block, against ~30 ms for one recomputation |
+
+### 1.3 Deliverables
+
+| Deliverable (plan / syllabus) | Status |
+|---|---|
+| Working prototype | **Done** (simulator and real-GPU engine), **but not on vLLM** |
+| Evaluation harness with baseline comparisons | **Done**: multi-seed, held-out seeds, paired 95 % confidence intervals |
+| Live dashboard of tier decisions | **Done as a replay dashboard**: one HTML file that plays a run second by second (`src/dashboard.py`). Not a live Streamlit app |
+| Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
+| Phase II report in the standard format | **To do.** The v3 draft (10 Dec) is a short IEEE-style paper; the syllabus asks for the standard report format (30 marks) |
+| Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec) and the third and fourth GPU runs; author emails still to fill in |
+| Project diary / daily log (7 of the guide's 30 marks) | **Not in the repository.** The team must keep it; git history (about 30 dated commits) can support it |
+| Work breakdown and individual contributions | Team task: record who did what for the guide's 9-mark item |
+| Project expo, IPR | Optional |
+
+### 1.4 What was dropped or changed, and why (say this before the examiners ask)
+
+- **vLLM integration.** The plan scheduled it for months 4-5. We built our own serving engine on
+  Hugging Face Transformers instead. In that engine the unchanged policies move, quantise and
+  recompute real KV tensors, and TTFT is measured with a wall clock. Reasons:
+  1. vLLM's block manager does not expose per-block migrate or compress hooks.
+  2. Its prefix cache recomputes every block after the first missing one, so per-block eviction
+     needs a position-dependent cost (future work).
+  3. Kaggle's free T4 time is limited.
+- **Live dashboard.** It replays a run rather than showing one live. It shows the same panels
+  (memory per tier, traffic class, actions, decision log with each action's net utility).
+- **Tech stack.** FastAPI, Streamlit and Docker were not needed. The core needs only the Python
+  standard library.
+
+### 1.5 Timeline against the plan
+
+| Planned month | Milestone | Outcome |
+|---|---|---|
+| 1 | GPU access, vLLM setup, literature | GPU access via Kaggle (T4); literature done; vLLM replaced as above |
+| 2 | Memory Tracker, Metadata Collector, FIFO/LRU baselines | Done (Review 1) |
+| 3-4 | Importance Engine, Decision Engine, Workload Monitor, Weight Tuner | Done |
+| 4-5 | Placement Manager integration with vLLM | Placement done; real-GPU engine instead of vLLM |
+| 5 | Baseline comparison, experiments, dashboard, report | Experiments, dashboard, final 10-seed evaluation, four GPU runs and the conference paper done (19 Dec); report to do |
+
+**Overall:** about 90 % of what was promised is built and measured. The open items are vLLM (a
+substitute exists and the reason is documented), the report in the standard format, the diary and
+the final presentation.
+
+### 1.6 Work done on 16 December before writing the paper
+
+1. **Collected the second Kaggle GPU run.** It had finished on 15 Dec but was never downloaded:
+   - the new variants measured on a real T4 (5 seeds);
+   - a second, larger model (Qwen2.5-1.5B): calibration, accuracy cost, and 3 seeds of the
+     engine replay (run 3, after fixing the out-of-memory failure of run 2 with chunked prefill);
+   - a roomy-host replay (4 GB host pool, 3 seeds).
+2. **Fixed the simulator's recompute cost model.** Every forward pass now pays a fixed setup of
+   about 28 ms on the T4. The old calibrated profile charged long prefills about 18 times too much.
+3. **Ran the final evaluation.** 21 policies, 10 held-out seeds, synthetic and real traffic,
+   both host regimes, and both the assumed and the measured T4 hardware.
+4. **Investigated why Ladder 1 seemed to beat our engine on bursty traffic.** It doesn't: over 5
+   seeds the two tie within noise. The dashboard showed one unlucky seed.
+
+### 1.7 Work done on 19 December
+
+1. **Simulator: a reply's KV is stored when decoding ends.** Real-traffic turns grow by "previous
+   reply + new prompt"; the simulator used to prefill the reply again on the next turn, which the
+   GPU engine (like any server) never does. The three real-traffic cells of the final evaluation
+   were re-run. The fixed-price variant now beats LRU+offload on real traffic with the T4 profile
+   (80.3 vs 98.6 ms) instead of tying it, which removes the simulator/GPU disagreement the paper
+   had left unexplained. It is now significantly faster than LRU+offload in all 15 configurations.
+2. **Host-price knee.** `Ours-ms+host+cm+knee`: host memory is free below 50 % utilization (knee
+   tuned on seeds 100-102). Kept out of `--set full` so the frozen 21-policy evaluation is unchanged.
+3. **Fourth Kaggle run** (`results/gpu/engine_real_v4_*.json`, `summary_run4.txt`): six policies,
+   both models, both host pools, in one session. See 2.5.
+4. **Paper updated** with both (new Table III), still 6 pages.
+
+---
+
+## Part 2: What is implemented, in detail
+
+### 2.1 The problem
+
+An LLM keeps a KV cache for every conversation: the attention keys and values of every token seen
+so far, stored in blocks of 16 tokens. On a T4 with Qwen2.5-0.5B one block is 0.2 MB. Multi-turn
+chat reuses and grows these caches, so GPU memory fills up. For each block the server must then
+choose:
+
+| Action | Frees on GPU | Costs later if the block is read again |
+|---|---|---|
+| KEEP | nothing | nothing |
+| MIGRATE to host | all of it | a PCIe copy back (~0.03 ms per block on a T4) |
+| COMPRESS (int8) | ~46 % | dequantisation (~0.1 ms) and a tiny accuracy loss |
+| COMPRESS+MIGRATE | all of it, and half the host space | half the copy, plus dequantisation |
+| EVICT | all of it | a full recomputation (~30 ms per block on a T4) |
+
+### 2.2 The pipeline (one module per box of the Zeroth Review architecture)
+
+1. **Workload Monitor** (`workload_monitor.py`): labels traffic steady, bursty, long-context or
+   high-concurrency, using only signals a real server has (arrival counts, block reads, pinned
+   memory).
+2. **Memory Tracker** (`memory_tracker.py`): enforces the GPU and host pool sizes and reports
+   pressure.
+3. **Metadata Collector** (`metadata_collector.py`): per-block last access, access count, size,
+   tier and conversation.
+4. **Importance and cost model** (`importance_engine.py`, `costmodel.py`): turns the five factors
+   into, for each action, a *cost* (expected future delay in ms) and a *benefit* (MB freed times a
+   shadow price that rises with the square of GPU pressure).
+5. **Decision Engine** (`decision_engine.py`): Net Utility = Benefit − Cost; picks the best action.
+   KEEP is 0, so nothing is shed while memory is cheap.
+6. **Pressure-driven controller** (`controller.py`): starts shedding at 85 % GPU use, stops at 70 %,
+   and takes victims in order of cheapest relief per MB.
+7. **Tier Placement Manager** (`placement.py`): executes the action with fallbacks (for example,
+   MIGRATE to a full host becomes EVICT).
+8. **Performance Monitor** (`performance_monitor.py`, `metrics.py`): TTFT percentiles, hit ratios,
+   transfers, recomputations, throughput.
+9. **Adaptive Weight Tuner** (`tuner.py`): every 10 s it
+   - raises or lowers the quality penalty so that the share of compressed reads stays within the
+     operator's budget;
+   - optionally adjusts the host-memory price by dual ascent;
+   - lowers the watermarks after out-of-memory events.
+
+### 2.3 Platforms the same policy code runs on
+
+- **Event-driven simulator** (`eventsim.py`): replays timestamped requests. Costs follow a hardware
+  profile, either assumed or measured. Each forward pass pays a fixed setup plus a per-token prefill
+  time.
+- **Real traffic** (`realtrace.py`): ShareGPT conversations arriving on BurstGPT timing.
+- **Real-GPU engine** (`src/gpu/engine.py`): a Transformers model serving multi-turn chats. Every
+  policy action happens to real tensors, and TTFT is measured. Tests confirm that after an offload
+  or a recompute the model predicts exactly what the uncached model predicts.
+- **GPU tools**:
+  - `calibrate.py` measures PCIe, forward-pass setup, prefill, decode and dequantisation;
+  - `quality.py` measures perplexity, top-1 agreement and KL with compressed blocks;
+  - `kv_quant.py` is the int8 quantiser.
+- **Dashboard** (`dashboard.py`): a replayable HTML view of one run.
+- **Tests**: 327 automated tests; CI on Python 3.10, 3.11 and 3.13.
+
+### 2.4 Baselines
+
+| Policy | What it is |
+|---|---|
+| FIFO, LRU | Evict only |
+| LRU+offload | LRU victims go to host memory |
+| MTDS-style | The base paper's two-level threshold eviction (re-implemented) |
+| EVICPRESS-style | Joint compression and eviction per conversation with EVICPRESS's utility (re-implemented) |
+| Ladder *f* | Static compress-first-then-offload, with at most a fraction *f* of blocks compressed |
+
+### 2.5 Results so far
+
+| Finding | Evidence |
+|---|---|
+| Real T4, Qwen2.5-0.5B, real traffic, 5 seeds: our engine with compress-and-migrate gets 42.2-44.4 ms mean TTFT, against LRU+offload 53.8, EVICPRESS-style 51.3 and MTDS-style 77.8. P99 falls from 424 ms to 117-146 ms | `results/gpu/engine_real_v3_05b.json` |
+| Real T4, Qwen2.5-1.5B (3 seeds): 140-156 ms with compress-and-migrate, against 273 for LRU+offload, 203 for EVICPRESS-style and 289 for MTDS-style | `results/gpu/engine_real_v3_15b.json` |
+| Real T4, roomy host (4 GB, 3 seeds): nothing is recomputed and LRU+offload (39.2 ms) is as fast as anything; the fixed host price compresses for no gain (42.8 ms), the self-adjusting price does not (39.7 ms) | `results/gpu/engine_real_v3_05b_roomy.json` |
+| Real T4, fourth run: the knee variant ties LRU+offload with a 4 GB host (0.5B: 38.1 vs 37.7 ms, no compressed reads; the fixed price is 41.3) and keeps the small-host gains (0.5B: 43.4 vs 53.1 ms; 1.5B, 5 seeds: 119.5 vs 237.8 ms, fastest of six). +dual is as good in both regimes (41.1 and 38.3 ms with 0.5B) | `results/gpu/summary_run4.txt` |
+| int8 KV blocks cost almost no accuracy: with every block compressed, perplexity changes by +0.07 % (0.5B) and −0.01 % (1.5B), and top-1 agreement is 99.6 % | `results/gpu/quality_*.json` |
+| The static compress-everything ladder matches our latency, but serves 81 % of reads from compressed blocks against our 32-48 % | same files |
+| Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm is significantly faster than LRU+offload and MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.18-3.2x that of LRU+offload | `results/final/summary.txt` |
+
+**Honest caveats:**
+- We are not on vLLM.
+- The MTDS-style and EVICPRESS-style baselines re-implement the published decision rules; they are
+  not the original systems.
+- The simulator's pools are scaled down so that small models feel memory pressure.
+- On latency alone, the static ladder is as good as our engine.

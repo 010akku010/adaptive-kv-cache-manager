@@ -1,0 +1,17 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]
+Loading weights:   0%|          | 1/338 [00:00<03:56,  1.42it/s]
+Loading weights:  51%|█████     | 171/338 [00:00<00:00, 287.96it/s]
+Loading weights:  80%|████████  | 271/338 [00:01<00:00, 276.43it/s]
+Loading weights: 100%|█████████▉| 337/338 [00:01<00:00, 293.53it/s]
+Loading weights: 100%|██████████| 338/338 [00:01<00:00, 245.75it/s]
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (298939 > 131072). Running this sequence through the model will result in indexing errors
+compressed  perplexity  change %  top-1 agree   mean KL
+      0.00       8.636    +0.000       1.0000   0.00000
+      0.10       8.637    +0.007       0.9959   0.00005
+      0.25       8.638    +0.016       0.9961   0.00005
+      0.50       8.637    +0.004       0.9955   0.00006
+      0.75       8.637    +0.008       0.9959   0.00006
+      1.00       8.636    -0.006       0.9955   0.00007
+wrote results/gpu/quality_qwen1.5b_oldest.json

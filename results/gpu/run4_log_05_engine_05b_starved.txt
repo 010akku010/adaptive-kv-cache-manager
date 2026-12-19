@@ -1,0 +1,36 @@
+
+Loading weights:   0%|          | 0/290 [00:00<?, ?it/s]
+Loading weights:   0%|          | 1/290 [00:00<01:37,  2.97it/s]
+Loading weights:  84%|████████▍ | 243/290 [00:00<00:00, 707.56it/s]
+Loading weights: 100%|██████████| 290/290 [00:00<00:00, 595.06it/s]
+seed 0  LRU+offload                  reuse TTFT mean     52.3 ms  GPU hit 0.749  recompute 0.079  compressed reads 0.000  (37 s)
+seed 0  EVICPRESS-style              reuse TTFT mean     51.0 ms  GPU hit 0.661  recompute 0.066  compressed reads 0.060  (37 s)
+seed 0  Ladder 1                     reuse TTFT mean     44.5 ms  GPU hit 0.987  recompute 0.000  compressed reads 0.701  (38 s)
+seed 0  Ours-ms+host+cm              reuse TTFT mean     44.3 ms  GPU hit 0.813  recompute 0.000  compressed reads 0.425  (40 s)
+seed 0  Ours-ms+cm+dual              reuse TTFT mean     42.8 ms  GPU hit 0.775  recompute 0.000  compressed reads 0.240  (39 s)
+seed 0  Ours-ms+host+cm+knee         reuse TTFT mean     43.6 ms  GPU hit 0.822  recompute 0.002  compressed reads 0.352  (39 s)
+seed 1  LRU+offload                  reuse TTFT mean     52.0 ms  GPU hit 0.681  recompute 0.089  compressed reads 0.000  (34 s)
+seed 1  EVICPRESS-style              reuse TTFT mean     45.9 ms  GPU hit 0.657  recompute 0.053  compressed reads 0.044  (34 s)
+seed 1  Ladder 1                     reuse TTFT mean     43.3 ms  GPU hit 0.982  recompute 0.000  compressed reads 0.934  (36 s)
+seed 1  Ours-ms+host+cm              reuse TTFT mean     44.0 ms  GPU hit 0.787  recompute 0.026  compressed reads 0.512  (37 s)
+seed 1  Ours-ms+cm+dual              reuse TTFT mean     40.9 ms  GPU hit 0.706  recompute 0.007  compressed reads 0.328  (36 s)
+seed 1  Ours-ms+host+cm+knee         reuse TTFT mean     42.9 ms  GPU hit 0.791  recompute 0.016  compressed reads 0.542  (36 s)
+seed 2  LRU+offload                  reuse TTFT mean     61.6 ms  GPU hit 0.609  recompute 0.126  compressed reads 0.000  (38 s)
+seed 2  EVICPRESS-style              reuse TTFT mean     51.3 ms  GPU hit 0.623  recompute 0.069  compressed reads 0.118  (37 s)
+seed 2  Ladder 1                     reuse TTFT mean     45.4 ms  GPU hit 0.962  recompute 0.000  compressed reads 0.864  (38 s)
+seed 2  Ours-ms+host+cm              reuse TTFT mean     45.5 ms  GPU hit 0.806  recompute 0.015  compressed reads 0.570  (39 s)
+seed 2  Ours-ms+cm+dual              reuse TTFT mean     43.4 ms  GPU hit 0.712  recompute 0.002  compressed reads 0.421  (39 s)
+seed 2  Ours-ms+host+cm+knee         reuse TTFT mean     46.2 ms  GPU hit 0.796  recompute 0.022  compressed reads 0.523  (39 s)
+seed 3  LRU+offload                  reuse TTFT mean     53.6 ms  GPU hit 0.703  recompute 0.118  compressed reads 0.000  (35 s)
+seed 3  EVICPRESS-style              reuse TTFT mean     51.7 ms  GPU hit 0.667  recompute 0.094  compressed reads 0.059  (36 s)
+seed 3  Ladder 1                     reuse TTFT mean     41.9 ms  GPU hit 0.936  recompute 0.000  compressed reads 0.846  (36 s)
+seed 3  Ours-ms+host+cm              reuse TTFT mean     42.9 ms  GPU hit 0.797  recompute 0.035  compressed reads 0.423  (36 s)
+seed 3  Ours-ms+cm+dual              reuse TTFT mean     39.5 ms  GPU hit 0.729  recompute 0.006  compressed reads 0.315  (35 s)
+seed 3  Ours-ms+host+cm+knee         reuse TTFT mean     41.7 ms  GPU hit 0.793  recompute 0.034  compressed reads 0.385  (36 s)
+seed 4  LRU+offload                  reuse TTFT mean     45.8 ms  GPU hit 0.742  recompute 0.082  compressed reads 0.000  (34 s)
+seed 4  EVICPRESS-style              reuse TTFT mean     48.8 ms  GPU hit 0.601  recompute 0.091  compressed reads 0.054  (35 s)
+seed 4  Ladder 1                     reuse TTFT mean     39.2 ms  GPU hit 0.985  recompute 0.000  compressed reads 0.690  (35 s)
+seed 4  Ours-ms+host+cm              reuse TTFT mean     38.3 ms  GPU hit 0.838  recompute 0.003  compressed reads 0.394  (36 s)
+seed 4  Ours-ms+cm+dual              reuse TTFT mean     38.7 ms  GPU hit 0.772  recompute 0.003  compressed reads 0.288  (35 s)
+seed 4  Ours-ms+host+cm+knee         reuse TTFT mean     42.7 ms  GPU hit 0.832  recompute 0.035  compressed reads 0.364  (36 s)
+wrote results/gpu/engine_real_v4_05b.json

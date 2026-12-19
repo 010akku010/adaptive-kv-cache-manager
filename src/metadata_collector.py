@@ -18,7 +18,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, Iterable, Optional
+from typing import Dict, Hashable, Iterable, Optional
 
 from src.clock import Clock, SystemClock
 
@@ -53,6 +53,9 @@ class KVBlock:
         pin_count: Number of in-flight requests currently using this
             block. A pinned block must not be moved, compressed or
             evicted, because a running request is reading it.
+        context_id: The conversation (context) the block belongs to, when
+            the serving system knows it (None otherwise). Only policies that
+            decide per context (the EVICPRESS-style baseline) use it.
     """
 
     block_id: str
@@ -65,6 +68,7 @@ class KVBlock:
     compression_benefit_mb: float = 0.0
     compressed: bool = False
     pin_count: int = 0
+    context_id: Optional[Hashable] = None
 
     @property
     def pinned(self) -> bool:
@@ -99,6 +103,7 @@ class MetadataCollector:
 
     def __init__(self, clock: Optional[Clock] = None) -> None:
         self._blocks: Dict[str, KVBlock] = {}
+        self._context_accesses: Dict[Hashable, int] = {}  # conversation -> its largest block access count
         self.clock: Clock = clock if clock is not None else SystemClock()
 
     def register_block(
@@ -130,7 +135,22 @@ class MetadataCollector:
         """Update recency/frequency counters for an accessed block."""
         block = self._require(block_id)
         block.touch(self.clock.now())
+        if block.context_id is not None:
+            cid = block.context_id
+            self._context_accesses[cid] = max(self._context_accesses.get(cid, 0), block.access_count)
         return block
+
+    def context_access_count(self, block: KVBlock) -> int:
+        """
+        How often the block's conversation has been read: the largest access
+        count of any of its blocks (a conversation's blocks are all read on
+        every turn, so this is its number of turns). A block created in a late
+        turn of a busy conversation inherits it. Falls back to the block's own
+        count when its conversation is unknown.
+        """
+        if block.context_id is None:
+            return block.access_count
+        return max(block.access_count, self._context_accesses.get(block.context_id, 0))
 
     def update_location(self, block_id: str, location: Tier) -> KVBlock:
         """Update a block's tier after the Tier Placement Manager acts on it."""

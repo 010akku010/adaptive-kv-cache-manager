@@ -65,6 +65,18 @@ class ControllerConfig:
     # When set, shedding can span several steps, and the hysteresis state
     # keeps the controller shedding until it reaches ``low_watermark``.
     max_actions_per_step: Optional[int] = None
+    # Extra free memory to keep, as a share of the GPU: both watermarks are
+    # lowered by this amount. 0 = the configured watermarks. Set at run time by
+    # the Workload Monitor when running requests pin much of the GPU.
+    headroom: float = 0.0
+
+    @property
+    def effective_high(self) -> float:
+        return max(self.high_watermark - self.headroom, 0.02)
+
+    @property
+    def effective_low(self) -> float:
+        return max(self.low_watermark - self.headroom, 0.01)
 
     def __post_init__(self) -> None:
         if not (0.0 < self.low_watermark < self.high_watermark <= 1.0):
@@ -74,6 +86,8 @@ class ControllerConfig:
             )
         if self.max_actions_per_step is not None and self.max_actions_per_step < 1:
             raise ValueError("max_actions_per_step must be >= 1 when set")
+        if not 0.0 <= self.headroom < 1.0:
+            raise ValueError("headroom must be in [0, 1)")
 
 
 @dataclass(frozen=True)
@@ -127,11 +141,12 @@ class PressureDrivenController:
         """
         cfg = self.config
         pressure = self.tracker.gpu_pressure()
+        high, low = cfg.effective_high, cfg.effective_low
 
         # Hysteresis state machine.
-        if not self._shedding and pressure >= cfg.high_watermark:
+        if not self._shedding and pressure >= high:
             self._shedding = True
-        elif self._shedding and pressure <= cfg.low_watermark:
+        elif self._shedding and pressure <= low:
             self._shedding = False
 
         if not self._shedding:
@@ -151,7 +166,7 @@ class PressureDrivenController:
         heapq.heapify(heap)
 
         while heap:
-            if self.tracker.gpu_pressure() <= cfg.low_watermark:
+            if self.tracker.gpu_pressure() <= low:
                 break
             if cfg.max_actions_per_step is not None and len(decisions) >= cfg.max_actions_per_step:
                 break
@@ -167,7 +182,7 @@ class PressureDrivenController:
             if decision.executed_action == "COMPRESS" and block.location == Tier.GPU:
                 heapq.heappush(heap, self._victim_key(block))
 
-        if self.tracker.gpu_pressure() <= cfg.low_watermark:
+        if self.tracker.gpu_pressure() <= low:
             self._shedding = False
         return decisions
 

@@ -1,0 +1,122 @@
+
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]
+Loading weights:   8%|▊         | 27/338 [00:00<00:01, 245.42it/s]
+Loading weights:  19%|█▊        | 63/338 [00:00<00:01, 255.45it/s]
+Loading weights:  29%|██▉       | 99/338 [00:00<00:00, 277.65it/s]
+Loading weights:  38%|███▊      | 127/338 [00:00<00:00, 271.38it/s]
+Loading weights:  47%|████▋     | 159/338 [00:00<00:00, 282.45it/s]
+Loading weights:  56%|█████▌    | 188/338 [00:00<00:00, 268.56it/s]
+Loading weights:  65%|██████▌   | 220/338 [00:00<00:00, 265.01it/s]
+Loading weights:  75%|███████▌  | 255/338 [00:00<00:00, 282.17it/s]
+Loading weights:  84%|████████▍ | 284/338 [00:01<00:00, 277.89it/s]
+Loading weights:  93%|█████████▎| 315/338 [00:01<00:00, 285.17it/s]
+Loading weights: 100%|██████████| 338/338 [00:01<00:00, 283.27it/s]
+seed 0  LRU+offload                  reuse TTFT mean    228.0 ms  GPU hit 0.309  recompute 0.503  compressed reads 0.000  (95 s)
+seed 0  Ladder 0.25                  reuse TTFT mean    196.6 ms  GPU hit 0.332  recompute 0.402  compressed reads 0.250  (92 s)
+seed 0  Ladder 1                     reuse TTFT mean    127.4 ms  GPU hit 0.576  recompute 0.177  compressed reads 0.819  (77 s)
+seed 0  EVICPRESS-style              reuse TTFT mean    169.0 ms  GPU hit 0.438  recompute 0.366  compressed reads 0.368  (84 s)
+seed 0  Ours-ms                      reuse TTFT mean    163.9 ms  GPU hit 0.397  recompute 0.403  compressed reads 0.258  (83 s)
+seed 0  Ours-ms+host+cm              reuse TTFT mean    128.8 ms  GPU hit 0.546  recompute 0.232  compressed reads 0.690  (78 s)
+seed 0  Ours-ms+cm+dual              reuse TTFT mean    126.5 ms  GPU hit 0.425  recompute 0.221  compressed reads 0.641  (80 s)
+seed 0  Ours-ms+host+cm+sess         reuse TTFT mean    126.3 ms  GPU hit 0.570  recompute 0.206  compressed reads 0.712  (78 s)
+seed 1  LRU+offload                  reuse TTFT mean    382.1 ms  GPU hit 0.182  recompute 0.674  compressed reads 0.000  (122 s)
+seed 1  Ladder 0.25                  reuse TTFT mean    304.7 ms  GPU hit 0.200  recompute 0.522  compressed reads 0.264  (107 s)
+seed 1  Ladder 1                     reuse TTFT mean    134.1 ms  GPU hit 0.440  recompute 0.199  compressed reads 0.801  (78 s)
+seed 1  EVICPRESS-style              reuse TTFT mean    177.7 ms  GPU hit 0.546  recompute 0.377  compressed reads 0.563  (86 s)
+seed 1  Ours-ms                      reuse TTFT mean    172.4 ms  GPU hit 0.482  recompute 0.425  compressed reads 0.462  (85 s)
+seed 1  Ours-ms+host+cm              reuse TTFT mean    124.5 ms  GPU hit 0.529  recompute 0.226  compressed reads 0.769  (77 s)
+seed 1  Ours-ms+cm+dual              reuse TTFT mean    162.4 ms  GPU hit 0.443  recompute 0.313  compressed reads 0.665  (85 s)
+seed 1  Ours-ms+host+cm+sess         reuse TTFT mean    135.2 ms  GPU hit 0.556  recompute 0.226  compressed reads 0.767  (79 s)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/kaggle/temp/repo/src/gpu/engine.py", line 517, in <module>
+    main()
+    ~~~~^^
+  File "/kaggle/temp/repo/src/gpu/engine.py", line 499, in main
+    summary = replay(engine, trace, seed=seed, max_requests=args.max_requests)
+  File "/kaggle/temp/repo/src/gpu/engine.py", line 444, in replay
+    engine.serve(req.context_id, prompt, now=req.time_s, reply_tokens=req.output_tokens)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+  File "/kaggle/temp/repo/src/gpu/engine.py", line 235, in serve
+    chunks = self._gather(conv, result)
+  File "/kaggle/temp/repo/src/gpu/engine.py", line 274, in _gather
+    chunks += self._recompute(conv, i, j, chunks)
+              ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/kaggle/temp/repo/src/gpu/engine.py", line 315, in _recompute
+    self.model(input_ids=ids, past_key_values=cache, use_cache=True)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/utils/generic.py", line 943, in wrapper
+    output = func(self, *args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/models/qwen2/modeling_qwen2.py", line 444, in forward
+    outputs: BaseModelOutputWithPast = self.model(
+                                       ~~~~~~~~~~^
+        input_ids=input_ids,
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<5 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/utils/generic.py", line 1081, in wrapper
+    output = func(self, *args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/utils/output_capturing.py", line 287, in wrapper
+    outputs = func(self, *args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/models/qwen2/modeling_qwen2.py", line 380, in forward
+    hidden_states = decoder_layer(
+        hidden_states,
+    ...<5 lines>...
+        **kwargs,
+    )
+  File "/usr/local/lib/python3.13/dist-packages/transformers/modeling_layers.py", line 111, in __call__
+    return super().__call__(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/models/qwen2/modeling_qwen2.py", line 274, in forward
+    hidden_states, _ = self.self_attn(
+                       ~~~~~~~~~~~~~~^
+        hidden_states=hidden_states,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<5 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/models/qwen2/modeling_qwen2.py", line 212, in forward
+    attn_output, attn_weights = attention_interface(
+                                ~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<7 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.13/dist-packages/transformers/integrations/sdpa_attention.py", line 170, in sdpa_attention_forward
+    attn_output = torch.nn.functional.scaled_dot_product_attention(
+        query,
+    ...<6 lines>...
+        **sdpa_kwargs,
+    )
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 842.00 MiB. GPU 0 has a total capacity of 14.56 GiB of which 764.81 MiB is free. Including non-PyTorch memory, this process has 13.81 GiB memory in use. Of the allocated memory 13.07 GiB is allocated by PyTorch, and 629.15 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)

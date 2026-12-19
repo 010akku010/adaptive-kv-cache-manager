@@ -25,6 +25,9 @@ For a block that must give up GPU memory, each action has
       cost(MIGRATE)  = expected_reads x swap_in_ms        (only offered if the CPU has room)
                      + cpu_price x MB                     (host memory is contended too)
       cost(COMPRESS) = expected_reads x (decompress_ms + quality_penalty_ms)
+      cost(COMPRESS_MIGRATE) = expected_reads x (swap_in_ms(compressed size)
+                                 + decompress_ms + quality_penalty_ms)
+                             + cpu_price x compressed MB  (optional, see below)
 
 * a **benefit**: the memory it frees, valued at the *shadow price* of GPU
   memory, in milliseconds per MB::
@@ -42,6 +45,15 @@ host evictions and recomputes less than one that offloads full-size blocks.
 Without ``cpu_price`` the engine treated MIGRATE as nearly free whenever the host
 had *any* room, and so filled it with blocks never read again. ``cpu_price``
 defaults to 0 (the earlier behaviour) so it can be ablated.
+
+**COMPRESS_MIGRATE** (``MsParams.compress_migrate``, off by default) is the
+compound action "int8-compress, then offload": it frees the block's whole GPU
+footprint like MIGRATE, but the host keeps only the compressed bytes (about
+half) and a later swap-in moves half as much over PCIe, at the price of the
+read being lossy. It is the step the static compress-first ladder takes
+implicitly when it offloads blocks it compressed earlier, offered here as a
+priced choice, so the engine can pick it per block when host memory is
+scarce (or priced) and the block is unlikely to be read again soon.
 
 Net Utility = benefit - cost, in milliseconds, exactly as in the project's
 design. KEEP is the zero point (benefit 0, cost 0): when memory is plentiful
@@ -71,6 +83,7 @@ are *exchange rates*, not physical constants, and are exposed in
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Callable, Dict, Optional
 
@@ -100,8 +113,13 @@ class CostModel:
 
     @property
     def recompute_ms_per_mb(self) -> float:
-        """Cost of rebuilding one MB of KV cache from scratch."""
-        return self.profile.prefill_ms(self.block_tokens) / self.block_mb
+        """
+        Cost of rebuilding one MB of KV cache from scratch. A recomputed block is
+        priced as a pass of its own (``forward_setup_ms`` included): the
+        conservative estimate, since a block evicted now may come back alone.
+        """
+        p = self.profile
+        return (p.prefill_ms(self.block_tokens) + p.forward_setup_ms) / self.block_mb
 
     def uncompressed_mb(self, block: KVBlock) -> float:
         """Size the block has (or would have) when stored at full precision."""
@@ -134,6 +152,15 @@ class MsParams:
     # Value of host memory relative to GPU memory's recompute-based price scale.
     # 0 disables the host shadow price (the engine's behaviour before it was added).
     cpu_price_multiplier: float = 0.0
+    # Host utilization below which host memory is free (0 = priced from the first MB, the
+    # original behaviour). The price then grows with ((u - knee) / (1 - knee)) ** exponent,
+    # so a host that is far from overflowing no longer pushes blocks into compression.
+    cpu_price_knee: float = 0.0
+    # Offer the compound COMPRESS_MIGRATE action (False = the original four actions).
+    compress_migrate: bool = False
+    # Conversation-aware frequency: a block is as frequently used as its conversation
+    # (needs ``context_frequency``; False = each block's own access count).
+    session_aware: bool = False
 
 
 class MsImportanceEngine(AdaptiveImportanceEngine):
@@ -149,6 +176,7 @@ class MsImportanceEngine(AdaptiveImportanceEngine):
         clock: Optional[Clock] = None,
         cpu_free_mb: Optional[Callable[[], float]] = None,
         cpu_utilization: Optional[Callable[[], float]] = None,
+        context_frequency: Optional[Callable[[KVBlock], int]] = None,
     ) -> None:
         super().__init__(
             weights=weights,
@@ -163,10 +191,17 @@ class MsImportanceEngine(AdaptiveImportanceEngine):
         # the host tier can take the block (otherwise it would be an EVICT).
         self._cpu_free_mb = cpu_free_mb
         self._cpu_utilization = cpu_utilization
+        self._context_frequency = context_frequency
 
     # ------------------------------------------------------------------
     # Building blocks (each returns milliseconds or ms/MB)
     # ------------------------------------------------------------------
+
+    def frequency_score(self, block: KVBlock) -> float:
+        """As the base engine's, on the conversation's access count when ``session_aware``."""
+        if not (self.params.session_aware and self._context_frequency is not None):
+            return super().frequency_score(block)
+        return 1.0 - math.exp(-self._context_frequency(block) / self.frequency_scale)
 
     def expected_reads(self, block: KVBlock) -> float:
         """Expected number of future reads of this block over the planning horizon."""
@@ -187,14 +222,32 @@ class MsImportanceEngine(AdaptiveImportanceEngine):
         if self._cpu_utilization is None or self.params.cpu_price_multiplier <= 0.0:
             return 0.0
         u = max(0.0, min(1.0, self._cpu_utilization()))
+        knee = self.params.cpu_price_knee
+        if knee > 0.0:
+            u = max(0.0, (u - knee) / (1.0 - knee)) if knee < 1.0 else 0.0
         return (
             self.params.cpu_price_multiplier
             * (u ** self.params.pressure_exponent)
             * self.cost_model.recompute_ms_per_mb
         )
 
-    def _cpu_has_room(self, block: KVBlock) -> bool:
-        return self._cpu_free_mb is None or self._cpu_free_mb() >= block.size_mb
+    def _cpu_has_room(self, block: KVBlock, size_mb: Optional[float] = None) -> bool:
+        size = block.size_mb if size_mb is None else size_mb
+        return self._cpu_free_mb is None or self._cpu_free_mb() >= size
+
+    def _compress_migrate_cost(self, block: KVBlock, reads: float) -> Optional[float]:
+        """Expected delay (ms) of COMPRESS_MIGRATE, or None when it is not a candidate."""
+        if not self.params.compress_migrate or block.compressed or block.compression_benefit_mb <= 0.0:
+            return None
+        small = max(block.size_mb - block.compression_benefit_mb, 0.0)
+        if not self._cpu_has_room(block, small):
+            return None
+        cm = self.cost_model
+        swap_in = cm.profile.transfer_ms(small)
+        return (
+            reads * (self.weights.migration_cost * swap_in + cm.decompress_ms(block) + self.params.quality_penalty_ms)
+            + self.cpu_price_ms_per_mb() * small
+        )
 
     # ------------------------------------------------------------------
     # Engine interface
@@ -224,6 +277,9 @@ class MsImportanceEngine(AdaptiveImportanceEngine):
                 benefit=price * freed,
                 cost=reads * (cm.decompress_ms(block) + self.params.quality_penalty_ms),
             )
+        cm_cost = self._compress_migrate_cost(block, reads)
+        if cm_cost is not None:
+            values["COMPRESS_MIGRATE"] = ActionEstimate(benefit=price * block.size_mb, cost=cm_cost)
         values["EVICT"] = evict
         return values
 
@@ -245,4 +301,7 @@ class MsImportanceEngine(AdaptiveImportanceEngine):
         if not block.compressed and block.compression_benefit_mb > 0.0:
             freed = max(self.weights.compression_benefit * block.compression_benefit_mb, _MIN_MB)
             per_mb.append(reads * (cm.decompress_ms(block) + self.params.quality_penalty_ms) / freed)
+        cm_cost = self._compress_migrate_cost(block, reads)
+        if cm_cost is not None:
+            per_mb.append(cm_cost / size)
         return min(per_mb)

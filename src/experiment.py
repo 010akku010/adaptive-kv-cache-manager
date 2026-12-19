@@ -46,6 +46,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from src.costmodel import MsParams
 from src.eventsim import EventSimulator, SimConfig, SimResult
+from src.evicpress import evicpress_spec
 from src.hardware import PROFILES, load_profile
 from src.policies import (
     PolicySpec,
@@ -89,6 +90,22 @@ TUNER_BUDGETS = (0.1, 0.2, 0.4, 0.6, 1.0)
 LADDER_FRACTIONS = (0.25, 0.5, 1.0)
 HOST_PRICE_BUDGETS = (0.2, 0.4, 0.6)
 HOST_PRICE_MULTIPLIER = 2.0  # chosen on tuning seeds 100-102
+# Host utilization below which host memory is free; 0.5 chosen on tuning seeds 100-102
+# (0, 0.25, 0.5, 0.75 and 0.9 tried on five cells, after the final evaluation).
+HOST_PRICE_KNEE = 0.5
+
+
+def scale_load(workload: Workload, factor: float) -> Workload:
+    """The same workload with its mean arrival rate multiplied by ``factor``."""
+    if factor <= 0:
+        raise ValueError("load factor must be positive")
+    if isinstance(workload, ReplayConfig):
+        return replace(workload, target_rate=workload.target_rate * factor)
+    return replace(workload, arrival_rate=workload.arrival_rate * factor)
+
+
+# The tuner with only the host-price rule on (no quality budget, fixed watermarks).
+HOST_DUAL_TUNER = TunerConfig(adapt_quality=False, adapt_watermarks=False, adapt_host_price=True)
 
 
 def full_policy_specs() -> List[PolicySpec]:
@@ -120,7 +137,33 @@ def full_policy_specs() -> List[PolicySpec]:
         )
         for b in HOST_PRICE_BUDGETS
     ]
+    # Closest prior work: joint compression/eviction by a context-level utility.
+    specs.append(evicpress_spec())
+    # Compound compress-then-offload action, with a fixed or a self-adjusting
+    # (dual-ascent) host price, and with conversation-aware frequency.
+    specs += [
+        ms_adaptive_spec("Ours-ms+host+cm",
+                         params=MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True)),
+        ms_adaptive_spec("Ours-ms+cm+dual", params=MsParams(compress_migrate=True),
+                         tuner_config=HOST_DUAL_TUNER),
+        ms_adaptive_spec("Ours-ms+host+cm+sess",
+                         params=MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True,
+                                         session_aware=True)),
+    ]
     return specs
+
+
+def extra_policy_specs() -> List[PolicySpec]:
+    """
+    Variants added after the final evaluation was frozen. They are not in
+    ``--set full`` (so its 21 policies stay as reported) but the GPU engine and
+    ``--set extra`` can run them.
+    """
+    return [
+        ms_adaptive_spec("Ours-ms+host+cm+knee",
+                         params=MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True,
+                                         cpu_price_knee=HOST_PRICE_KNEE)),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -247,9 +290,14 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--profile-file", default=None,
                         help="calibrated profile JSON from src.gpu.calibrate (overrides --profile)")
     parser.add_argument("--regime", default="default", choices=sorted(REGIMES), help="platform regime")
-    parser.add_argument("--set", dest="policy_set", default="basic", choices=["basic", "full"],
-                        help="'basic' = Ours + 4 baselines; 'full' = the whole final evaluation")
+    parser.add_argument("--set", dest="policy_set", default="basic", choices=["basic", "full", "extra"],
+                        help="'basic' = Ours + 4 baselines; 'full' = the whole final evaluation; "
+                             "'extra' = full plus the variants added after it")
     parser.add_argument("--jobs", type=int, default=1, help="worker processes (needs the fork start method)")
+    parser.add_argument("--gpu-queue", action="store_true",
+                        help="queue requests' TTFT work on one GPU (TTFT includes waiting; see eventsim.py)")
+    parser.add_argument("--load-scale", type=float, default=1.0, help="multiply every workload's arrival rate")
+    parser.add_argument("--slo-ms", type=float, default=None, help="TTFT objective for goodput (default 500)")
     parser.add_argument("--out", default=None, help="write raw results to this JSON file")
     args = parser.parse_args(argv)
 
@@ -262,14 +310,23 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     workloads = [ALL_WORKLOADS[n] for n in names]
     if args.duration is not None:
         workloads = [replace(w, duration_s=args.duration) for w in workloads]
+    if args.load_scale != 1.0:
+        workloads = [scale_load(w, args.load_scale) for w in workloads]
 
     sim_config = REGIMES[args.regime]
     if args.profile:
         sim_config = replace(sim_config, profile=PROFILES[args.profile])
     if args.profile_file:
         sim_config = replace(sim_config, profile=load_profile(args.profile_file))
+    if args.gpu_queue:
+        sim_config = replace(sim_config, gpu_queue=True)
+    if args.slo_ms is not None:
+        sim_config = replace(sim_config, ttft_slo_ms=args.slo_ms)
 
-    specs = full_policy_specs() if args.policy_set == "full" else default_policy_specs()
+    if args.policy_set == "basic":
+        specs = default_policy_specs()
+    else:
+        specs = full_policy_specs() + (extra_policy_specs() if args.policy_set == "extra" else [])
     results = run_experiment(workloads, specs, list(range(args.seeds)), sim_config, processes=args.jobs)
     print(format_report(results, args.regime))
     if args.out:

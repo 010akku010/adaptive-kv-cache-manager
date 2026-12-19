@@ -53,7 +53,7 @@ class PerformanceMonitor:
     misses: int = 0
     fallbacks: int = 0  # actions executed differently than requested (e.g. CPU full)
     action_counts: Dict[str, int] = field(default_factory=lambda: {
-        "KEEP": 0, "MIGRATE": 0, "COMPRESS": 0, "EVICT": 0,
+        "KEEP": 0, "MIGRATE": 0, "COMPRESS": 0, "COMPRESS_MIGRATE": 0, "EVICT": 0,
     })
 
     def record_access(self, tier: Tier) -> float:

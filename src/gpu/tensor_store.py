@@ -11,6 +11,8 @@ exactly the executed action to the block's tensor:
 
     MIGRATE   -> copy to host memory (pinned when on CUDA), free the GPU copy
     COMPRESS  -> int8-quantize in place (kv_quant), on whichever tier it is
+    COMPRESS_MIGRATE -> int8-quantize on the GPU, then copy the smaller block to
+                host memory and free the GPU copy (half the bytes cross PCIe)
     EVICT     -> drop the tensor (it must be recomputed if read again)
 
 Because every policy -- ours and the baselines -- already acts only through
@@ -152,6 +154,11 @@ class TensorPlacementManager(TierPlacementManager):
         elif executed == "COMPRESS":
             if isinstance(data, torch.Tensor):
                 self._data[block_id] = self._timed("quantize", lambda: quantize_block(data))
+        elif executed == "COMPRESS_MIGRATE":
+            if isinstance(data, torch.Tensor):
+                data = self._timed("quantize", lambda: quantize_block(data))
+            self.bytes_moved["d2h"] += nbytes(data)
+            self._data[block_id] = self._timed("d2h", lambda: self._to_host(data))
 
     def _to_host(self, data: BlockData) -> BlockData:
         if isinstance(data, QuantizedKV):

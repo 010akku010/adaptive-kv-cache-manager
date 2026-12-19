@@ -22,6 +22,13 @@ Events are processed in time order from a priority queue:
   the sum of those block-access latencies (serial, i.e. conservative).
   While the request runs, its blocks are **pinned** so no policy can move
   them. A ``COMPLETE`` event unpins them after prefill + decode time.
+
+  In real-data replays (``Trace.growth_includes_reply``) the reply's KV is
+  written by decoding, as on a real server: its blocks join the conversation
+  when the request completes (or, at the latest, when the next turn arrives),
+  and the next turn prefills only its new prompt
+  (``SimConfig.reply_kv_on_decode``, the default). This matches the
+  real-GPU engine's replay block for block.
 * ``TICK``     -- the policy gets a chance to shed memory (proactively),
   and GPU utilization is sampled.
 
@@ -41,8 +48,13 @@ Platform behaviour shared by all policies (so none gets special help)
 
 Known simplifications (state these in the report)
 -------------------------------------------------
-* No request queueing / batching / GPU-compute contention, so there is no
-  throughput metric; TTFT excludes scheduling delay.
+* By default no request queueing / GPU-compute contention: TTFT excludes
+  scheduling delay. With ``SimConfig.gpu_queue`` the TTFT work of requests
+  (prefill, swap-ins, recomputes) is served first-come-first-served by one
+  GPU, so TTFT includes queueing; decode is assumed batched and not queued.
+  The cache state a request sees is the state at its arrival.
+  Throughput metrics (``capacity_rps``, ``goodput_rps``) are reported either
+  way; see metrics.py.
 * Memory freed by MIGRATE becomes available immediately (real systems
   free it when the device-to-host copy finishes). Offload time is tracked
   as ``migrate_out_ms`` but is off the request path.
@@ -63,7 +75,7 @@ from src.hardware import DEFAULT_PROFILE, ServingProfile
 from src.memory_tracker import MemoryTracker
 from src.metadata_collector import KVBlock, MetadataCollector, Tier
 from src.metrics import SimMetrics
-from src.placement import TierPlacementManager
+from src.placement import TierPlacementManager, offloaded_mb
 from src.policies import PolicyContext, PolicySpec
 from src.signals import Signals
 from src.trace import Request, Trace
@@ -88,6 +100,14 @@ class SimConfig:
     selective_load: bool = True
     cpu_high_watermark: float = 0.90
     cpu_low_watermark: float = 0.80
+    gpu_queue: bool = False  # serve requests' TTFT work FCFS on one GPU (queueing delay)
+    ttft_slo_ms: float = 500.0  # TTFT objective for goodput / SLO attainment
+    # Store a reply's KV when decoding finishes, as a real server does, so that the next turn
+    # reads it from the cache instead of prefilling it again. Applies to traces whose growth
+    # includes the previous reply (real-data replays); the turn then prefills only its prompt,
+    # exactly as the real-GPU engine's replay does. False = the reply joins the context only
+    # at the next turn (the behaviour before 17 Dec 2026).
+    reply_kv_on_decode: bool = True
 
     @property
     def block_mb(self) -> float:
@@ -108,6 +128,9 @@ class SimResult:
 class _Conversation:
     block_ids: List[str] = field(default_factory=list)
     created: bool = False
+    context_id: int = -1
+    tokens: int = 0  # tokens in the context (reply_kv_on_decode only)
+    last_reply: int = 0  # length of the reply that joined the context last turn
 
 
 class EventSimulator:
@@ -122,14 +145,19 @@ class EventSimulator:
         self.collector = MetadataCollector(clock=self.clock)
         self.tracker = MemoryTracker(config.gpu_pool_mb, config.cpu_pool_mb)
         self.placement = TierPlacementManager(self.collector, self.tracker)
-        self.metrics = SimMetrics()
+        self.metrics = SimMetrics(ttft_slo_ms=config.ttft_slo_ms)
         self.signals = Signals()  # always-on observations for the tuner (not gated by warm-up)
 
         self._requests_seen = 0
         self._block_seq = 0
         self._h2d_free_at = 0.0  # when the host->GPU link is next idle
-        self._conversations = [_Conversation() for _ in trace.initial_blocks]
+        self._gpu_free_at = 0.0  # when the GPU finishes queued TTFT work (gpu_queue only)
+        self._recomputes = 0  # blocks rebuilt so far (to find runs of recomputes)
+        self._conversations = [_Conversation(context_id=i) for i in range(len(trace.initial_blocks))]
         self._pins: Dict[int, List[str]] = {}
+        self._reply_kv = config.reply_kv_on_decode and getattr(trace, "growth_includes_reply", False)
+        self._replies: Dict[int, Tuple[int, int]] = {}  # request id -> (context id, reply tokens)
+        self._reply_of: Dict[int, int] = {}  # context id -> request id whose reply is pending
 
         self.policy = policy_spec.build(
             PolicyContext(
@@ -160,6 +188,7 @@ class EventSimulator:
         seq += 1
         heapq.heapify(heap)
         end_time = self.trace.config.duration_s
+        self.metrics.window_s = max(0.0, end_time - cfg.warmup_s)
 
         while heap:
             t, kind, _, payload = heapq.heappop(heap)
@@ -198,37 +227,89 @@ class EventSimulator:
         self.signals.record_request()
         conv = self._conversations[req.context_id]
         is_reuse = conv.created
+        pending = self._reply_of.get(req.context_id)
+        if pending is not None:  # the user has read the previous reply, so it is in the context
+            self._finish_reply(pending)
         pins: List[str] = []
         access_ms = 0.0
         new_tokens = 0
 
         if is_reuse:
+            in_run = False  # inside a run of recomputed blocks (one forward pass each run)
             for bid in list(conv.block_ids):
                 block = self.collector.get(bid)
                 block.pin_count += 1  # pin first: nothing may move it mid-read
                 pins.append(bid)
+                before = self._recomputes
                 access_ms += self._read_block(block, now, access_ms)
+                recomputed = self._recomputes > before
+                if recomputed and not in_run:
+                    access_ms += prof.forward_setup_ms
+                in_run = recomputed
                 self.signals.record_reuse_gap(now - block.last_access)
                 self.collector.record_access(bid)
+        if self._reply_kv:
+            # Prefill only the new prompt: the previous reply is already in the cache.
+            bt = cfg.block_tokens
+            if not is_reuse:
+                conv.created = True
+                prompt = (self.trace.initial_blocks[req.context_id] + req.new_blocks) * bt
+            else:
+                prompt = max(1, req.new_blocks * bt - conv.last_reply)
+            conv.tokens += prompt
+            new_tokens = prompt
+            for _ in range(self._blocks_to_add(conv)):
+                self._create_block(conv, pins)
+            self._replies[req.request_id] = (req.context_id, req.output_tokens)
+            self._reply_of[req.context_id] = req.request_id
         else:
-            conv.created = True
-            for _ in range(self.trace.initial_blocks[req.context_id]):
+            if not is_reuse:
+                conv.created = True
+                for _ in range(self.trace.initial_blocks[req.context_id]):
+                    self._create_block(conv, pins)
+                    new_tokens += cfg.block_tokens
+
+            room = self.trace.config.max_context_blocks - len(conv.block_ids)
+            for _ in range(max(0, min(req.new_blocks, room))):
                 self._create_block(conv, pins)
                 new_tokens += cfg.block_tokens
 
-        room = self.trace.config.max_context_blocks - len(conv.block_ids)
-        for _ in range(max(0, min(req.new_blocks, room))):
-            self._create_block(conv, pins)
-            new_tokens += cfg.block_tokens
-
-        ttft_ms = prof.request_overhead_ms + prof.prefill_ms(new_tokens) + access_ms
-        m.record_request(ttft_ms, is_reuse)
+        # One more forward pass prefills the new tokens and yields the first token.
+        work_ms = prof.request_overhead_ms + prof.forward_setup_ms + prof.prefill_ms(new_tokens) + access_ms
+        wait_ms = 0.0
+        if cfg.gpu_queue:
+            start = max(now, self._gpu_free_at)
+            wait_ms = (start - now) * 1000.0
+            self._gpu_free_at = start + work_ms / 1000.0
+        ttft_ms = wait_ms + work_ms
+        m.record_request(ttft_ms, is_reuse, work_ms, wait_ms)
         self._pins[req.request_id] = pins
         return (ttft_ms + req.output_tokens * prof.decode_ms_per_token) / 1000.0
 
     def _on_complete(self, request_id: int) -> None:
         for bid in self._pins.pop(request_id, []):
             self.collector.get(bid).pin_count -= 1
+        self._finish_reply(request_id)
+
+    def _finish_reply(self, request_id: int) -> None:
+        """Decoding has written the reply's KV: it joins the context (once)."""
+        reply = self._replies.pop(request_id, None)
+        if reply is not None:
+            if self._reply_of.get(reply[0]) == request_id:
+                del self._reply_of[reply[0]]
+            conv = self._conversations[reply[0]]
+            conv.tokens += reply[1]
+            conv.last_reply = reply[1]
+            pins: List[str] = []
+            for _ in range(self._blocks_to_add(conv)):
+                self._create_block(conv, pins)
+            for bid in pins:  # the request is over: nothing keeps them pinned
+                self.collector.get(bid).pin_count -= 1
+
+    def _blocks_to_add(self, conv: _Conversation) -> int:
+        """Blocks still missing for ``conv.tokens`` tokens (a partial block counts), up to the cap."""
+        target = min(self.trace.config.max_context_blocks, -(-conv.tokens // self.config.block_tokens))
+        return max(0, target - len(conv.block_ids))
 
     def _on_tick(self) -> None:
         self._run_policy()
@@ -252,7 +333,8 @@ class EventSimulator:
         if block.location == Tier.CPU:
             wait_ms = max(0.0, self._h2d_free_at - t) * 1000.0
             xfer_ms = prof.transfer_ms(block.size_mb)
-            if cfg.selective_load and prof.prefill_ms(cfg.block_tokens) < wait_ms + xfer_ms:
+            if cfg.selective_load and (prof.prefill_ms(cfg.block_tokens) + prof.forward_setup_ms
+                                       < wait_ms + xfer_ms):
                 self.tracker.evict_block(block)  # drop the CPU copy, rebuild instead
                 return self._recompute_block(block)
 
@@ -279,6 +361,7 @@ class EventSimulator:
             self.metrics.record_oom()
             self.signals.record_oom()
         recompute_ms = prof.prefill_ms(cfg.block_tokens)
+        self._recomputes += 1
         self.metrics.record_recompute(recompute_ms)
         self.signals.record_recompute()
         return recompute_ms
@@ -297,6 +380,7 @@ class EventSimulator:
         bid = f"b{self._block_seq:07d}"
         self._block_seq += 1
         block = self.collector.register_block(bid, size_mb=cfg.block_mb, location=Tier.EVICTED)
+        block.context_id = conv.context_id
         self._reset_block(block)
         block.pin_count += 1
         pins.append(bid)
@@ -323,8 +407,9 @@ class EventSimulator:
     def _run_policy(self) -> None:
         prof = self.config.profile
         for result in self.policy.relieve():
-            transfer_ms = prof.transfer_ms(result.freed_gpu_mb) if result.executed_action == "MIGRATE" else 0.0
-            self.metrics.record_action(result, transfer_ms)
+            moved_mb = offloaded_mb(self.collector, result)
+            transfer_ms = prof.transfer_ms(moved_mb) if moved_mb else 0.0
+            self.metrics.record_action(result, transfer_ms, moved_mb)
         self._manage_cpu_tier()
 
     def _force_make_room(self, size_mb: float) -> bool:

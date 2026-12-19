@@ -1,0 +1,15 @@
+real default assumed
+real host-starved assumed
+real host-starved t4
+long_context default assumed
+long_context host-starved assumed
+long_context host-starved t4
+zipf default assumed
+zipf host-starved assumed
+zipf host-starved t4
+bursty default assumed
+bursty host-starved assumed
+bursty host-starved t4
+uniform default assumed
+uniform host-starved assumed
+uniform host-starved t4

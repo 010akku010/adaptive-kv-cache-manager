@@ -1,0 +1,8 @@
+block size                 0.197 MB
+PCIe host->GPU             12.38 GB/s + 0.016 ms setup
+PCIe GPU->host             13.15 GB/s
+recompute one block        29.64 ms (= 540 tokens/s)
+long prefill               9615 tokens/s
+decode                     32.22 ms/token
+int8 saving / dequantize   0.461 / 0.529 ms per MB
+wrote results/gpu/profile.json

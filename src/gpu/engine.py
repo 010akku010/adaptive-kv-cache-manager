@@ -65,6 +65,7 @@ from src.hardware import DEFAULT_PROFILE, ModelProfile, ServingProfile
 from src.memory_tracker import MemoryTracker
 from src.metadata_collector import KVBlock, MetadataCollector, Tier
 from src.metrics import SimMetrics
+from src.placement import offloaded_mb
 from src.policies import PolicyContext, PolicySpec
 from src.signals import Signals
 from src.trace import Trace
@@ -78,6 +79,10 @@ class EngineConfig:
     warmup_s: float = 60.0  # trace time excluded from the metrics
     cpu_high_watermark: float = 0.90
     cpu_low_watermark: float = 0.80
+    # Longest run of tokens fed to the model in one forward pass. Longer inputs
+    # are prefilled in chunks (as vLLM's chunked prefill does), which bounds the
+    # attention memory of a long first turn; 0 = never chunk.
+    prefill_chunk_tokens: int = 2048
 
 
 def model_profile_from_config(hf_config: Any, dtype: torch.dtype) -> ModelProfile:
@@ -107,6 +112,7 @@ class TurnResult:
 class _Conversation:
     tokens: List[int] = field(default_factory=list)
     block_ids: List[str] = field(default_factory=list)
+    context_id: Optional[Hashable] = None
 
 
 class TieredKVEngine:
@@ -186,6 +192,22 @@ class TieredKVEngine:
             for s in range(start, end, bt)
         ]
 
+    def _forward(self, ids: Sequence[int], cache: Any) -> torch.Tensor:
+        """
+        Run ``ids`` through the model on top of ``cache`` (which it extends) and
+        return the logits of the last position only. A server needs no other
+        logits, and computing them for a long prompt costs gigabytes (vocabulary
+        x prompt length). Inputs longer than ``prefill_chunk_tokens`` are fed in
+        chunks.
+        """
+        step = self.config.prefill_chunk_tokens or len(ids)
+        logits = None
+        for s in range(0, len(ids), step):
+            chunk = torch.tensor([list(ids[s:s + step])], device=self.device)
+            logits = self.model(input_ids=chunk, past_key_values=cache, use_cache=True, logits_to_keep=1).logits
+        assert logits is not None, "empty input"
+        return logits[0, -1]
+
     def _sync(self) -> None:
         if self.device.type == "cuda":
             torch.cuda.synchronize(self.device)
@@ -219,7 +241,7 @@ class TieredKVEngine:
         self._run_policy()
         self.metrics.sample_gpu_util(self.tracker.gpu_pressure())
 
-        conv = self._convs.setdefault(conv_id, _Conversation())
+        conv = self._convs.setdefault(conv_id, _Conversation(context_id=conv_id))
         is_reuse = bool(conv.tokens)
         bt = self.config.block_tokens
         result = TurnResult(ttft_ms=0.0, first_token=-1)
@@ -233,17 +255,14 @@ class TieredKVEngine:
             chunks = self._gather(conv, result)
             tail = conv.tokens[len(conv.block_ids) * bt:]
             cache = self._cache_from(chunks)
-            ids = torch.tensor([list(tail) + list(prompt_ids)], device=self.device)
-            logits = self.model(input_ids=ids, past_key_values=cache, use_cache=True).logits
-            first = int(logits[0, -1].argmax())
+            first = int(self._forward(list(tail) + list(prompt_ids), cache).argmax())
             self._sync()
             result.ttft_ms = (time.perf_counter() - start) * 1000.0
             result.first_token = first
 
             reply = [first] + (list(reply_ids) if reply_ids is not None else [first] * max(0, reply_tokens - 1))
             if len(reply) > 1:  # the reply joins the context (all but its last token are fed)
-                self.model(input_ids=torch.tensor([reply[:-1]], device=self.device),
-                           past_key_values=cache, use_cache=True)
+                self._forward(reply[:-1], cache)
             conv.tokens += list(prompt_ids) + reply
 
             cached = cache.get_seq_length()
@@ -307,10 +326,9 @@ class TieredKVEngine:
         """Recompute blocks [i, j) exactly, on top of the already-gathered prefix."""
         bt = self.config.block_tokens
         cache = self._cache_from(prefix)
-        ids = torch.tensor([conv.tokens[i * bt:j * bt]], device=self.device)
         self._sync()
         start = time.perf_counter()
-        self.model(input_ids=ids, past_key_values=cache, use_cache=True)
+        self._forward(conv.tokens[i * bt:j * bt], cache)
         self._sync()
         per_block_ms = (time.perf_counter() - start) * 1000.0 / (j - i)
         blocks = self._blocks_from(cache, i * bt, j * bt, bt)
@@ -332,6 +350,7 @@ class TieredKVEngine:
         bid = f"b{self._block_seq:07d}"
         self._block_seq += 1
         block = self.collector.register_block(bid, size_mb=self.block_mb, location=Tier.EVICTED)
+        block.context_id = conv.context_id
         self._reset(block)
         conv.block_ids.append(bid)
         block.pin_count += 1  # protect the request's own new blocks while it allocates the rest
@@ -378,8 +397,9 @@ class TieredKVEngine:
     def _run_policy(self) -> None:
         for result in self.policy.relieve():
             d2h = self.placement.timings_ms["d2h"]
-            transfer_ms = d2h[-1] if result.executed_action == "MIGRATE" and d2h else 0.0
-            self.metrics.record_action(result, transfer_ms)
+            moved_mb = offloaded_mb(self.collector, result)
+            transfer_ms = d2h[-1] if moved_mb and d2h else 0.0
+            self.metrics.record_action(result, transfer_ms, moved_mb)
         cfg = self.config
         if self.tracker.cpu.utilization < cfg.cpu_high_watermark:
             return
@@ -428,7 +448,10 @@ def replay(engine: TieredKVEngine, trace: Trace, seed: int = 0, max_requests: Op
     vocab = engine.hf_config.vocab_size
     bt = engine.config.block_tokens
     last_reply: Dict[int, int] = {}
-    for req in trace.requests[:max_requests]:
+    requests = trace.requests[:max_requests]
+    end = requests[-1].time_s if max_requests is not None and requests else trace.config.duration_s
+    engine.metrics.window_s = max(0.0, end - engine.config.warmup_s)
+    for req in requests:
         if req.context_id not in last_reply:
             n_prompt = (trace.initial_blocks[req.context_id] + req.new_blocks) * bt
         else:
@@ -453,7 +476,7 @@ def load_model(name: str, dtype: str = "float16") -> Any:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
-    from src.experiment import ALL_WORKLOADS, build_trace, full_policy_specs
+    from src.experiment import ALL_WORKLOADS, build_trace, extra_policy_specs, full_policy_specs
     from src.hardware import load_profile
 
     p = argparse.ArgumentParser(description="Replay a trace on a real model with a tiered, policy-managed KV cache.")
@@ -462,6 +485,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p.add_argument("--policies", default="LRU+offload,Ladder 0.25,Ours-ms,Ours-ms+tuner b=0.2",
                    help="comma list of policy names from the full evaluation")
     p.add_argument("--seeds", type=int, default=1)
+    p.add_argument("--first-seed", type=int, default=0, help="seeds first-seed .. first-seed+seeds-1")
+    p.add_argument("--prefill-chunk", type=int, default=2048, help="longest forward pass in tokens (0 = no chunking)")
     p.add_argument("--duration", type=float, default=200.0, help="trace duration (s)")
     p.add_argument("--gpu-pool-mb", type=float, default=1024.0)
     p.add_argument("--cpu-pool-mb", type=float, default=512.0, help="default = the host-starved regime")
@@ -475,16 +500,17 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     model = load_model(args.model, args.dtype)
     device = next(model.parameters()).device.type
     profile = load_profile(args.profile_file) if args.profile_file else None
-    specs = {s.name: s for s in full_policy_specs()}
+    specs = {s.name: s for s in full_policy_specs() + extra_policy_specs()}
     wanted = [n.strip() for n in args.policies.split(",")]
     unknown = [n for n in wanted if n not in specs]
     if unknown:
         p.error(f"unknown policies {unknown}; choose from {sorted(specs)}")
 
-    config = EngineConfig(gpu_pool_mb=args.gpu_pool_mb, cpu_pool_mb=args.cpu_pool_mb, warmup_s=args.warmup)
+    config = EngineConfig(gpu_pool_mb=args.gpu_pool_mb, cpu_pool_mb=args.cpu_pool_mb, warmup_s=args.warmup,
+                          prefill_chunk_tokens=args.prefill_chunk)
     regime = f"gpu-{torch.cuda.get_device_name() if device == 'cuda' else 'cpu'}"
     rows = []
-    for seed in range(args.seeds):
+    for seed in range(args.first_seed, args.first_seed + args.seeds):
         trace = build_trace(replace(ALL_WORKLOADS[args.workload].with_seed(seed), duration_s=args.duration))
         for name in wanted:
             engine = TieredKVEngine(model, specs[name], config, profile)
@@ -500,9 +526,10 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             del engine
             if device == "cuda":
                 torch.cuda.empty_cache()
+            if args.out:  # after every run, so a crash later keeps what finished
+                with open(args.out, "w") as fh:
+                    json.dump(rows, fh, indent=2)
     if args.out:
-        with open(args.out, "w") as fh:
-            json.dump(rows, fh, indent=2)
         print(f"wrote {args.out}")
 
 

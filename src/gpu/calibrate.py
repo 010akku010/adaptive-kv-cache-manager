@@ -12,11 +12,12 @@ What is measured and how
   ``pcie_setup_ms`` (intercept) and ``pcie_gb_per_s`` (1 / slope). GPU->host
   is measured the same way and reported (the simulator uses one figure).
 * **Recompute rate** -- time to recompute *one 16-token block* on top of a
-  512-token prefix (median of repeats). ``prefill_tokens_per_s`` is set to
-  ``16 / that time``: the per-block rate is what the policies trade against a
-  transfer, and on small inputs fixed per-forward overhead dominates, so a
-  long-prefill throughput would understate recompute cost several-fold. The
-  long-prefill throughput is recorded too.
+  512-token prefix, and the throughput of a long prefill (medians of
+  repeats). A forward pass costs a fixed setup plus a per-token amount, so
+  ``prefill_tokens_per_s`` is the long-prefill throughput and
+  ``forward_setup_ms`` is what the one-block pass took beyond its tokens'
+  share (on small models it dominates: ~28 of ~30 ms on a T4). The simulator
+  charges the setup once per pass, as the real engine pays it.
 * **Decode** -- one-token forward on a 512-token cache.
 * **Compression** -- the real int8 quantizer (``kv_quant``): measured memory
   saving and dequantize time per MB.
@@ -132,6 +133,12 @@ def measure_model(model: Any, block_tokens: int = 16, prefix_tokens: int = 512, 
     }
 
 
+def fit_forward_setup(speeds: Dict[str, float], block_tokens: int) -> float:
+    """Fixed cost of a forward pass: the one-block pass beyond its tokens' share at long-prefill speed."""
+    marginal = block_tokens / speeds["long_prefill_tokens_per_s"] * 1000.0
+    return max(0.0, speeds["block_recompute_ms"] - marginal)
+
+
 def calibrate(model: Any, block_tokens: int = 16, name: Optional[str] = None) -> Tuple[ServingProfile, Dict[str, Any]]:
     from src.gpu.engine import model_profile_from_config
 
@@ -149,7 +156,8 @@ def calibrate(model: Any, block_tokens: int = 16, name: Optional[str] = None) ->
         name=name or f"calibrated-{device_name}-{mp.name}".replace(" ", "_"),
         model=mp,
         pcie_gb_per_s=transfers["h2d_gb_per_s"],
-        prefill_tokens_per_s=speeds["block_recompute_tokens_per_s"],
+        prefill_tokens_per_s=speeds["long_prefill_tokens_per_s"],
+        forward_setup_ms=fit_forward_setup(speeds, block_tokens),
         decode_ms_per_token=speeds["decode_ms_per_token"],
         pcie_setup_ms=transfers["h2d_setup_ms"],
         decompress_ms_per_mb=comp["dequantize_ms_per_mb"],
@@ -185,8 +193,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     print(f"PCIe host->GPU             {profile.pcie_gb_per_s:.2f} GB/s + {profile.pcie_setup_ms:.3f} ms setup")
     print(f"PCIe GPU->host             {measurements['transfers']['d2h_gb_per_s']:.2f} GB/s")
     print(f"recompute one block        {measurements['model']['block_recompute_ms']:.2f} ms "
-          f"(= {profile.prefill_tokens_per_s:.0f} tokens/s)")
-    print(f"long prefill               {measurements['model']['long_prefill_tokens_per_s']:.0f} tokens/s")
+          f"(= {profile.forward_setup_ms:.2f} ms per forward pass + tokens)")
+    print(f"prefill                    {profile.prefill_tokens_per_s:.0f} tokens/s after the setup")
     print(f"decode                     {profile.decode_ms_per_token:.2f} ms/token")
     print(f"int8 saving / dequantize   {profile.compression_savings:.3f} / {profile.decompress_ms_per_mb:.3f} ms per MB")
     print(f"wrote {args.out}")
