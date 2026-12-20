@@ -34,12 +34,15 @@ FIRST_PROMPT = 1024
 FOLLOW_UP = 32
 GENERATE = 32
 GPU_BLOCKS = 200  # 3200 tokens: a third of round one, so prefixes leave the GPU
+MAX_MODEL_LEN = 2048
+assert MAX_MODEL_LEN <= GPU_BLOCKS * 16
 
 
 def run(config: str, out: str, model: str, seed: int) -> Dict[str, Any]:
     from vllm import LLM, SamplingParams
 
-    setup = Setup(model=model, cpu_pool_mb=512.0, max_model_len=4096)
+    # vLLM refuses to start unless GPU_BLOCKS hold one max-length sequence; conversations stay under 1200 tokens.
+    setup = Setup(model=model, cpu_pool_mb=512.0, max_model_len=MAX_MODEL_LEN)
     llm = LLM(**engine_kwargs(config, setup, num_gpu_blocks=GPU_BLOCKS), seed=seed)
     rng = random.Random(seed)
     params = SamplingParams(max_tokens=GENERATE, min_tokens=GENERATE, ignore_eos=True, temperature=0.0, logprobs=0)

@@ -307,8 +307,11 @@ class Int8Worker(OffloadingWorker):
                 nc = int(int8.sum())
                 idx = torch.as_tensor(ids[int8], device=self.device)
                 stage = torch.empty((self.layers, nc, S), dtype=torch.int8, device=self.device)
-                for layer, t in enumerate(self.gpu):
-                    quantize_pages(t.index_select(0, idx)[:, :P], fmt, self.dtype, stage[layer])
+                # One quantization for all layers: per-layer kernels cost ~12 launches x 24 layers of
+                # CPU time on vLLM's critical path (run 8: int8 runs took 10 % longer end to end).
+                pages = torch.stack([t.index_select(0, idx)[:, :P] for t in self.gpu])
+                quantize_pages(pages.view(self.layers * nc, P), fmt, self.dtype, stage.view(self.layers * nc, S))
+                keep.append(pages)
                 base = stage.data_ptr()
                 rows = np.arange(self.layers * nc, dtype=np.int64).reshape(self.layers, nc)
                 src.append(base + rows * S)
@@ -352,13 +355,13 @@ class Int8Worker(OffloadingWorker):
             keep += list(self._copy(src, dst, size, to_host=False))
             if stage is not None:  # after the copy on the same stream
                 idx = torch.as_tensor(ids[int8], device=self.device)
+                pages = dequantize_pages(stage.view(self.layers * nc, S), fmt, self.dtype).view(self.layers, nc, P)
                 for layer, t in enumerate(self.gpu):
-                    pages = dequantize_pages(stage[layer], fmt, self.dtype)
                     if t.shape[1] == P:
-                        t.index_copy_(0, idx, pages)
+                        t.index_copy_(0, idx, pages[layer])
                     else:  # padded pages: write the payload only
-                        t[:, :P].index_copy_(0, idx, pages)
-                keep += [idx, stage]
+                        t[:, :P].index_copy_(0, idx, pages[layer])
+                keep += [idx, stage, pages]
             end.record(stream)
         nbytes = int(sum(int(z.sum()) for z in size))
         self._jobs[job_id] = _Job(start, end, tuple(keep), nbytes)

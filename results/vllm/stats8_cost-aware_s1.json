@@ -1,0 +1,1 @@
+{"policy": "CostAwarePolicy", "time": 1797771773.071175, "resident": 2730, "capacity": 2730, "evictions": 15129, "victims": 15129, "dead_victims": 5613, "rescoring_passes": 96, "scored_blocks": 262080}

@@ -1,0 +1,33 @@
+Run 8 (20 Dec 2026), commit fe56306: vLLM 0.34 on a Kaggle T4, Qwen2.5-0.5B, GPU pool 256 MiB (1365 blocks), host 512 MiB.
+NOT a usable comparison: 256 MiB leaves room for ~1.3 requests at once, so the server is saturated and
+TTFT (~17 s) is queueing. The int8 worker then quantized layer by layer (~290 kernel launches per
+transfer, on vLLM's critical path): int8 runs took ~10 % longer end to end despite 0.71 vs 0.29 cached share.
+
+Reuse TTFT (ms) and cached share, mean ± std over seeds [0, 1, 2]
+
+config                       mean               P50               P99            cached
+---------------------------------------------------------------------------------------
+gpu-only          18396.4 ±5664.0  15977.9 ±10208.9       41632 ±7854      0.049 ±0.019
+offload-lru       17202.6 ±6655.4  14934.0 ±11507.6       40423 ±8698      0.293 ±0.131
+cost-aware        17246.7 ±4966.0   14815.0 ±9232.4       40617 ±8135      0.294 ±0.110
+adaptive          24851.4 ±4762.0   24097.1 ±7398.4       53353 ±9960      0.702 ±0.020
+adaptive-full     17701.4 ±6094.1   15140.3 ±9881.6       40911 ±8650      0.277 ±0.135
+adaptive-int8     24017.0 ±6485.1  23641.4 ±10283.8       51339 ±3800      0.708 ±0.017
+
+Paired against offload-lru on the same seeds (negative = faster)
+
+config             Δmean (ms)   Δmean %   ΔP99 (ms)  lower mean
+---------------------------------------------------------------
+gpu-only               1193.8      9.8%        1209         0/3
+cost-aware               44.1      3.1%         194         1/3
+adaptive               7648.8     52.7%       12930         0/3
+adaptive-full           498.8      4.1%         488         1/3
+adaptive-int8          6814.4     44.9%       10916         0/3
+
+Stage-2 tier counters (mean over seeds)
+
+config            stored_full   stored_int8       skipped       evicted   loaded_full   loaded_int8allocation_failures     manager_s
+------------------------------------------------------------------------------------------------------------------------------------
+adaptive               1528.0       12396.0           0.0        8682.3        1448.7        9907.0           0.0           2.0
+adaptive-full         19527.7           0.0           0.0       16880.7        5712.7           0.0           0.0           1.3
+adaptive-int8             0.0       13495.3           0.0        8200.3           0.0       11673.7           0.0           1.6
