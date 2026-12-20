@@ -74,8 +74,9 @@ class BlockTable:
     params: MsParams = field(default_factory=MsParams)
     clock: Clock = field(default_factory=_WallClock)
     # The ranking changes only as blocks age, so it is rebuilt at most this often;
-    # between rebuilds victims come off the cached order.
-    rescore_interval_s: float = 0.25
+    # between rebuilds victims come off the cached order. A rebuild prices every block
+    # (about 4 us each in Python, so 15 ms for 3700 blocks) inside vLLM's scheduler.
+    rescore_interval_s: float = 2.0
     cpu_utilization: Optional[Callable[[], float]] = None
     # Host slots a block occupies (stage 2: an int8 block takes one, a full one two). When set,
     # the ranking is by expected delay per slot freed; None = every block the same size.
@@ -90,6 +91,8 @@ class BlockTable:
         self._chains: Dict[int, Dict[int, Key]] = {}  # chain -> position -> key
         self._order: List[Key] = []
         self._order_time = float("-inf")
+        self._cursor = 0  # _order[:_cursor] are all gone (dropped since the last rebuild)
+        self._dead: Set[Key] = set()  # entries whose chain lost an earlier block
         self._next_chain = 0
         self.stats = TableStats()
 
@@ -135,12 +138,14 @@ class BlockTable:
             if count:
                 entry.block.access_count += 1
             entry.dead = False
+            self._dead.discard(key)
             self._set_chain(key, entry, chain, positions(key))
 
     def remove(self, key: Key) -> None:
         entry = self.entries.pop(key, None)
         if entry is None:
             return
+        self._dead.discard(key)
         chain = self._chains.get(entry.chain)
         if chain is not None and chain.get(entry.position) == key:
             del chain[entry.position]
@@ -150,8 +155,10 @@ class BlockTable:
     def clear(self) -> None:
         self.entries.clear()
         self._chains.clear()
+        self._dead.clear()
         self._order = []
         self._order_time = float("-inf")
+        self._cursor = 0
 
     # ------------------------------------------------------------------ scoring
     def eviction_cost_ms(self, key: Key) -> float:
@@ -171,6 +178,7 @@ class BlockTable:
         scored.sort(key=lambda t: (t[0], t[1]))
         self._order = [k for _, _, k in scored]
         self._order_time = now
+        self._cursor = 0
         self.stats.rescoring_passes += 1
         self.stats.scored_blocks += len(scored)
 
@@ -179,6 +187,7 @@ class BlockTable:
         for pos, other in self._chains.get(entry.chain, {}).items():
             if pos > entry.position and other != key:
                 self.entries[other].dead = True
+                self._dead.add(other)
 
     def victims(self, n: int, evictable: Set[Key], protected: Set[Key]) -> Optional[List[Key]]:
         """
@@ -187,37 +196,9 @@ class BlockTable:
         """
         if n <= 0:
             return []
-        candidates = [k for k in evictable if k not in protected]
-        if len(candidates) < n:
+        chosen = self._choose(lambda freed: freed >= n, lambda _k: 1, evictable, protected)
+        if chosen is None or len(chosen) != n:
             return None
-        chosen: List[Key] = [k for k in candidates if self.entries[k].dead][:n]
-        if len(chosen) < n:
-            self._rescore()
-            taken = set(chosen)
-            for key in self._order:
-                if len(chosen) == n:
-                    break
-                if key in taken or key not in evictable or key in protected or key not in self.entries:
-                    continue
-                chosen.append(key)
-                taken.add(key)
-            if len(chosen) < n:  # the cached order missed newly added blocks
-                self._order_time = float("-inf")
-                self._rescore()
-                for key in self._order:
-                    if len(chosen) == n:
-                        break
-                    if key not in taken and key in evictable and key not in protected:
-                        chosen.append(key)
-                        taken.add(key)
-            if len(chosen) < n:
-                return None
-        for key in chosen:
-            self.stats.victims += 1
-            if self.entries[key].dead:
-                self.stats.dead_victims += 1
-            else:
-                self._kill_successors(key)
         return chosen
 
     def victims_for_slots(self, slots_needed: int, evictable: Set[Key], protected: Set[Key]) -> Optional[List[Key]]:
@@ -229,35 +210,45 @@ class BlockTable:
         """
         if slots_needed <= 0:
             return []
-        size_of = self.size_of or (lambda _k: 1)
-        candidates = [k for k in evictable if k not in protected and k in self.entries]
-        if sum(size_of(k) for k in candidates) < slots_needed:
-            return None
+        return self._choose(lambda freed: freed >= slots_needed, self.size_of or (lambda _k: 1),
+                            evictable, protected)
+
+    def _choose(self, enough: Callable[[int], bool], size_of: Callable[[Key], int],
+                evictable: Set[Key], protected: Set[Key]) -> Optional[List[Key]]:
+        """Victims in order (dead first, then the ranking) until ``enough(freed)``; None if they run out."""
         chosen: List[Key] = []
         taken: Set[Key] = set()
         freed = 0
-        for key in candidates:
-            if freed >= slots_needed:
+
+        def take(key: Key) -> None:
+            nonlocal freed
+            chosen.append(key)
+            taken.add(key)
+            freed += size_of(key)
+
+        for key in list(self._dead):
+            if enough(freed):
                 break
-            if self.entries[key].dead:
-                chosen.append(key)
-                taken.add(key)
-                freed += size_of(key)
-        if freed < slots_needed:
-            for attempt in range(2):
-                self._rescore()
-                for key in self._order:
-                    if freed >= slots_needed:
-                        break
-                    if key in taken or key not in evictable or key in protected or key not in self.entries:
-                        continue
-                    chosen.append(key)
-                    taken.add(key)
-                    freed += size_of(key)
-                if freed >= slots_needed:
+            if key in evictable and key not in protected and key in self.entries:
+                take(key)
+        for attempt in range(2):
+            if enough(freed):
+                break
+            if attempt:
+                self._order_time = float("-inf")  # the cached order ran out: blocks were added since
+            self._rescore()
+            order, i = self._order, self._cursor
+            while i < len(order) and order[i] not in self.entries:
+                i += 1
+            self._cursor = i
+            for j in range(i, len(order)):
+                if enough(freed):
                     break
-                self._order_time = float("-inf")  # the cached order missed newly added blocks
-        if freed < slots_needed:
+                key = order[j]
+                if key in taken or key not in evictable or key in protected or key not in self.entries:
+                    continue
+                take(key)
+        if not enough(freed):
             return None
         for key in chosen:
             self.stats.victims += 1
