@@ -77,6 +77,9 @@ class BlockTable:
     # between rebuilds victims come off the cached order.
     rescore_interval_s: float = 0.25
     cpu_utilization: Optional[Callable[[], float]] = None
+    # Host slots a block occupies (stage 2: an int8 block takes one, a full one two). When set,
+    # the ranking is by expected delay per slot freed; None = every block the same size.
+    size_of: Optional[Callable[[Key], int]] = None
 
     def __post_init__(self) -> None:
         self.cost_model = CostModel(self.profile, self.block_tokens)
@@ -162,7 +165,9 @@ class BlockTable:
         now = self.clock.now()
         if now - self._order_time < self.rescore_interval_s and self._order:
             return
-        scored = [(self.eviction_cost_ms(k), -e.position, k) for k, e in self.entries.items()]
+        size_of = self.size_of
+        scored = [(self.eviction_cost_ms(k) / (size_of(k) if size_of else 1), -e.position, k)
+                  for k, e in self.entries.items()]
         scored.sort(key=lambda t: (t[0], t[1]))
         self._order = [k for _, _, k in scored]
         self._order_time = now
@@ -207,6 +212,53 @@ class BlockTable:
                         taken.add(key)
             if len(chosen) < n:
                 return None
+        for key in chosen:
+            self.stats.victims += 1
+            if self.entries[key].dead:
+                self.stats.dead_victims += 1
+            else:
+                self._kill_successors(key)
+        return chosen
+
+    def victims_for_slots(self, slots_needed: int, evictable: Set[Key], protected: Set[Key]) -> Optional[List[Key]]:
+        """
+        Blocks to drop so that at least ``slots_needed`` host slots come free (stage 2,
+        variable-size blocks; ``size_of`` gives each block's slots). Dead blocks first, then
+        cheapest expected delay per slot. None if the evictable blocks cannot free enough.
+        Does not remove them (the caller does).
+        """
+        if slots_needed <= 0:
+            return []
+        size_of = self.size_of or (lambda _k: 1)
+        candidates = [k for k in evictable if k not in protected and k in self.entries]
+        if sum(size_of(k) for k in candidates) < slots_needed:
+            return None
+        chosen: List[Key] = []
+        taken: Set[Key] = set()
+        freed = 0
+        for key in candidates:
+            if freed >= slots_needed:
+                break
+            if self.entries[key].dead:
+                chosen.append(key)
+                taken.add(key)
+                freed += size_of(key)
+        if freed < slots_needed:
+            for attempt in range(2):
+                self._rescore()
+                for key in self._order:
+                    if freed >= slots_needed:
+                        break
+                    if key in taken or key not in evictable or key in protected or key not in self.entries:
+                        continue
+                    chosen.append(key)
+                    taken.add(key)
+                    freed += size_of(key)
+                if freed >= slots_needed:
+                    break
+                self._order_time = float("-inf")  # the cached order missed newly added blocks
+        if freed < slots_needed:
+            return None
         for key in chosen:
             self.stats.victims += 1
             if self.entries[key].dead:

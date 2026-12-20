@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional
 from src.realtrace import ReplayConfig, build_replay_trace
 
 POLICY_MODULE = "src.vllm_ext.policy"
+SPEC_MODULE = "src.vllm_ext.spec"
 
 # name -> kv_connector_extra_config overrides (None = no offloading connector)
 CONFIGS: Dict[str, Optional[Dict[str, Any]]] = {
@@ -42,6 +43,11 @@ CONFIGS: Dict[str, Optional[Dict[str, Any]]] = {
     "offload-arc": {"eviction_policy": "arc"},
     "offload-fifo": {"eviction_policy": "FIFOPolicy", "cache_policy_module_path": POLICY_MODULE},
     "cost-aware": {"eviction_policy": "CostAwarePolicy", "cache_policy_module_path": POLICY_MODULE},
+    # Stage 2 (spec.py): the engine chooses full / int8 / no store per block, and its own victims.
+    "adaptive": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "adaptive"},
+    # Ablations of stage 2: always full precision (our eviction, our worker), always int8.
+    "adaptive-full": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "full"},
+    "adaptive-int8": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "int8"},
     # LRU offloading that also logs the KV layout the worker receives (probe.py)
     "probe-layout": {"spec_name": "LayoutProbeSpec", "spec_module_path": "src.vllm_ext.probe"},
 }
@@ -97,24 +103,32 @@ class RunResult:
         }
 
 
+def model_head_dim(model: str) -> int:
+    from transformers import AutoConfig
+
+    cfg = AutoConfig.from_pretrained(model)
+    return getattr(cfg, "head_dim", None) or cfg.hidden_size // cfg.num_attention_heads
+
+
 def kv_bytes_per_token(model: str) -> int:
     from transformers import AutoConfig
 
     cfg = AutoConfig.from_pretrained(model)
-    head_dim = getattr(cfg, "head_dim", None) or cfg.hidden_size // cfg.num_attention_heads
     kv_heads = getattr(cfg, "num_key_value_heads", cfg.num_attention_heads)
-    return 2 * cfg.num_hidden_layers * kv_heads * head_dim * 2  # K and V, fp16
+    return 2 * cfg.num_hidden_layers * kv_heads * model_head_dim(model) * 2  # K and V, fp16
 
 
-def make_engine(config: str, setup: Setup):
-    from vllm import AsyncEngineArgs
+def engine_kwargs(config: str, setup: Setup, num_gpu_blocks: Optional[int] = None) -> Dict[str, Any]:
+    """Engine arguments for one configuration (shared by the replay and ``check.py``)."""
     from vllm.config import KVTransferConfig
-    from vllm.v1.engine.async_llm import AsyncLLM
 
-    per_block = (setup.kv_bytes_per_token or kv_bytes_per_token(setup.model)) * setup.block_tokens
-    num_gpu_blocks = int(setup.gpu_pool_mb * 2**20 // per_block)
+    if num_gpu_blocks is None:
+        per_block = (setup.kv_bytes_per_token or kv_bytes_per_token(setup.model)) * setup.block_tokens
+        num_gpu_blocks = int(setup.gpu_pool_mb * 2**20 // per_block)
     extra = CONFIGS[config]
     transfer = None
+    if extra is not None and extra.get("spec_module_path") == SPEC_MODULE:
+        extra = {**extra, "head_dim": model_head_dim(setup.model)}
     if extra is not None:
         transfer = KVTransferConfig(
             kv_connector="OffloadingConnector",
@@ -126,7 +140,7 @@ def make_engine(config: str, setup: Setup):
                 **extra,
             },
         )
-    args = AsyncEngineArgs(
+    return dict(
         model=setup.model,
         dtype="float16",
         block_size=setup.block_tokens,
@@ -135,10 +149,17 @@ def make_engine(config: str, setup: Setup):
         max_model_len=setup.max_model_len,
         gpu_memory_utilization=0.85,
         kv_transfer_config=transfer,
-        disable_log_stats=False,
         enforce_eager=True,
     )
-    return AsyncLLM.from_engine_args(args), num_gpu_blocks
+
+
+def make_engine(config: str, setup: Setup):
+    from vllm import AsyncEngineArgs
+    from vllm.v1.engine.async_llm import AsyncLLM
+
+    kwargs = engine_kwargs(config, setup)
+    args = AsyncEngineArgs(**kwargs, disable_log_stats=False)
+    return AsyncLLM.from_engine_args(args), kwargs["num_gpu_blocks_override"]
 
 
 async def run(config: str, seed: int, setup: Setup, max_requests: Optional[int] = None) -> RunResult:
