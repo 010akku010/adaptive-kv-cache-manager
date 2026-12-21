@@ -72,6 +72,12 @@ built and how it works.
     - With a 768 MiB GPU pool (3 seeds), no difference in the mean is significant, and int8 raises the
       median by 26-38 %.
     - Runs 5 (1 GB pool, offloading barely used) and 8 (256 MiB, saturated) are kept as records.
+    - Run 11 (knee sweep, 5 seeds, one session): a lower knee does not help. The default knee gives
+      -21 % mean (faster on 5/5 seeds) and -26 % P99 (significant) against LRU offloading, within noise
+      of int8 for every block.
+    - Run 12 (Qwen2.5-1.5B, 3 seeds, saturated): full precision exact and int8 8/8 identical replies;
+      our tier -15 % mean and P99 on every seed.
+    - Details: `docs/VLLM.md`.
   - Within vLLM, int8 compression only happens on the CPU tier: vLLM gives no hook to compress
     blocks that stay on the GPU.
 - **SSD tier.** Dropped by the team: the project tiers GPU and host memory only, as the
