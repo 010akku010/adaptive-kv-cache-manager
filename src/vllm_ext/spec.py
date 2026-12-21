@@ -407,9 +407,10 @@ class AdaptiveOffloadingSpec(OffloadingSpec):
         cpu_bytes = int(x.get("cpu_bytes_to_use") or 0)
         if cpu_bytes <= 0:
             raise ValueError("cpu_bytes_to_use must be given")
-        self.dtype = _DTYPES.get(str(config.model.dtype).replace("torch.", ""))
-        if self.dtype is None:
+        dtype = _DTYPES.get(str(config.model.dtype).replace("torch.", ""))
+        if dtype is None:
             raise NotImplementedError(f"KV dtype {config.model.dtype} (fp16 or bf16 only)")
+        self.dtype: torch.dtype = dtype
         layers = len(config.groups[0].layer_names)
         if layers <= 0 or config.worker_kv_bytes_per_block % layers:
             raise ValueError(f"{config.worker_kv_bytes_per_block} B per block over {layers} layers")

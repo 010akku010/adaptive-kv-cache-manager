@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Hashable, Iterable, List, Optional, Sequence, Set
+from typing import Callable, Dict, Hashable, Iterable, List, Optional, Sequence, Set, Tuple
 
 from src.clock import Clock
 from src.costmodel import CostModel, MsImportanceEngine, MsParams
@@ -261,6 +261,13 @@ class BlockTable:
 
 def order_by_position(keys: Sequence[Key], positions: Callable[[Key], Optional[int]]) -> List[Key]:
     """Keys sorted head to tail where positions are known (unknown ones keep their order, at the end)."""
-    known = [k for k in keys if positions(k) is not None]
-    unknown = [k for k in keys if positions(k) is None]
-    return sorted(known, key=lambda k: positions(k)) + unknown
+    known: List[Tuple[int, Key]] = []
+    unknown: List[Key] = []
+    for k in keys:
+        p = positions(k)
+        if p is None:
+            unknown.append(k)
+        else:
+            known.append((p, k))
+    known.sort(key=lambda pk: pk[0])  # stable: equal positions keep their order
+    return [k for _, k in known] + unknown

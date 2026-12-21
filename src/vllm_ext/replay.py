@@ -199,6 +199,8 @@ async def run(config: str, seed: int, setup: Setup, max_requests: Optional[int] 
             if ttft is None and out.outputs and out.outputs[0].token_ids:
                 ttft = (time.perf_counter() - start) * 1000.0
             final = out
+        if final is None or ttft is None:
+            raise RuntimeError(f"request {req.request_id}: vLLM returned no tokens")
         reply = list(final.outputs[0].token_ids)
         history[req.context_id] = tokens + reply
         result.records.append(RequestRecord(req.request_id, req.context_id, req.time_s, len(tokens), ttft,
