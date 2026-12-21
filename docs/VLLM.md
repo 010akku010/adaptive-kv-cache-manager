@@ -1,8 +1,9 @@
 # The vLLM plug-in
 
-This project's decision engine (called MTKV-CA in the paper) runs inside **vLLM 0.34** as a plug-in for vLLM's
-CPU offloading tier. vLLM itself is not modified: both parts load through extension points that vLLM's
-`OffloadingConnector` already has. The code is in `src/vllm_ext/`.
+This project's decision engine (called MTKV-CA in the paper) runs inside **vLLM 0.34** as a plug-in, on
+both of vLLM's tiers: the CPU (host) offloading tier and the GPU prefix cache. vLLM's source is not
+modified: everything loads through vLLM's extension points (the `OffloadingConnector`'s policy and spec
+hooks, and the `vllm.general_plugins` entry point). The code is in `src/vllm_ext/`.
 
 ## 1. What it does, and what it does not
 
@@ -14,6 +15,7 @@ vLLM lets two parts of that tier be replaced, and we replace both:
 |---|---|---|---|
 | 1 | `eviction_policy` + `cache_policy_module_path` (a `CachePolicy`) | `policy.py`, `scoring.py` | **Which host blocks to drop** when the host pool is full: the cheapest expected delay first, by the millisecond cost model |
 | 2 | `spec_name` + `spec_module_path` (an `OffloadingSpec`: manager + worker) | `spec.py`, `tier.py` | **How to keep each block vLLM offloads**: full precision (2 host slots), int8 (1 slot), or not at all; and, as in stage 1, which blocks to drop |
+| 3 | `vllm.general_plugins` entry point (also installed when vLLM imports `spec.py` or `policy.py`) | `gpu_policy.py` | **Which GPU blocks vLLM reuses** when it needs room: the cheapest expected delay first, where a block with a host copy costs a PCIe load and one without costs a recompute |
 
 **Position-aware eviction (both stages).** A prefix cache recomputes every block after the first missing
 one. Dropping block *i* of a conversation therefore also costs every later block. `scoring.BlockTable`
@@ -32,16 +34,31 @@ MIGRATE (full precision), COMPRESS_MIGRATE (int8) and EVICT (do not store) and p
 utility. The host memory price is zero below the *knee* (default 0.5 of the host pool) and rises above it,
 so a lightly used host keeps full precision.
 
+**The GPU tier (stage 3).** vLLM keeps finished requests' blocks on the GPU as a prefix cache. When it
+needs room, it reuses the block freed longest ago (LRU). vLLM has no policy hook here, so
+`gpu_policy.install()` wraps five methods of vLLM's `BlockPool` (allocate, free, prefix hit, hash insert,
+hash removal). It changes only *which* free cached blocks are reused first: never which blocks are free,
+never the KV data. The policy is chosen with `KVCM_GPU_POLICY`:
+- `cost-aware` (ours) prices losing each block's GPU copy as expected reads × the cheapest way back:
+  a PCIe load if stage 2 holds a host copy (int8 costs a little more than full precision), otherwise a
+  recompute. It is position-aware, as on the host tier.
+- `fifo` and `mtds` are the proposal's baselines on the GPU tier: FIFO, and the base paper's static
+  thresholds (`policies.MTDSStylePolicy`, ported). `policy.MTDSPolicy` is the same rule on the host tier.
+
+Together, stages 2 and 3 give every block that leaves the GPU one of the proposal's actions: KEEP (not
+chosen), MIGRATE (a full-precision host copy), COMPRESS_MIGRATE (an int8 host copy) or EVICT (no copy).
+
 **What is not covered (limits):**
-- Blocks on the **GPU** stay under vLLM's own prefix cache (LRU). vLLM has no hook to compress or move
-  GPU-resident blocks individually, so the engine's GPU-side actions (compress in place, the controller's
-  watermarks) are not used under vLLM. They are used in the simulator and in our Transformers engine.
+- **COMPRESS in place on the GPU** (an int8 block that stays on the GPU) is not possible inside vLLM:
+  its attention kernels read one KV dtype for the whole cache. It is used in the simulator and in our
+  Transformers engine. The controller's watermarks (shedding before memory runs out) are not used
+  either: vLLM frees GPU blocks only when it needs them.
 - One GPU, one KV-cache group, one GPU block per offloaded chunk, fp16 or bf16 KV
   (`AdaptiveOffloadingSpec` checks these and refuses other setups).
 - Measured on one GPU type (T4) and two models (Qwen2.5-0.5B and Qwen2.5-1.5B).
 
-So the integration is **complete for vLLM's host tier** (both of the decisions vLLM lets a plug-in make there),
-and **not for its GPU tier**.
+So inside vLLM the engine makes the eviction and placement decisions on both tiers. In-place GPU
+compression is the one action it cannot take there.
 
 ## 2. How to run it
 
@@ -65,7 +82,7 @@ python -m src.vllm_ext.paired results/vllm/run.json
 
 Configurations (`--config`):
 
-| Name | Host tier |
+| Name | What it sets |
 |---|---|
 | `gpu-only` | no offloading (vLLM's prefix cache only) |
 | `offload-lru`, `offload-arc` | vLLM's built-in offloading with its LRU / ARC eviction |
@@ -74,13 +91,27 @@ Configurations (`--config`):
 | `adaptive` | stage 2: our tier, knee 0.5 |
 | `adaptive-k25`, `adaptive-k0` | stage 2 with knee 0.25 / 0 (int8 from ~37 % / ~16 % host use) |
 | `adaptive-full`, `adaptive-int8` | stage 2 ablations: always full precision / always int8 |
+| `base-fifo` | FIFO on both tiers (`policy.FIFOPolicy` + GPU `fifo`) |
+| `base-mtds` | MTDS-style static thresholds on both tiers (`policy.MTDSPolicy` + GPU `mtds`) |
+| `mtkv-ca` | our engine on both tiers: stage 2 (knee 0.5) + GPU `cost-aware` |
+| `mtkv-ca-full` | as `mtkv-ca` with full precision only (for the exactness check) |
+
+The host tier column is what the config sets; every config other than the last four keeps vLLM's LRU on
+the GPU. Besides TTFT, the replay records end-to-end latency, output throughput (generated tokens per
+second) and GPU utilization (NVML, sampled every 0.5 s).
 
 Settings in `kv_connector_extra_config` for our spec: `tier_mode` (`adaptive`, `full`, `int8`),
 `host_price_knee`, `host_price_multiplier`, `head_dim`. Environment: `KVCM_PROFILE` (the hardware profile
-the cost model uses, default `results/gpu/profile.json`) and `KVCM_STATS` (a JSON file the tier rewrites
+the cost model uses, default `results/gpu/profile.json`), `KVCM_GPU_POLICY` (set by the replay from the
+config), `KVCM_GPU_STATS` (the GPU policy's counters) and `KVCM_STATS` (a JSON file the tier rewrites
 with its counters).
 
 ## 3. Results (Kaggle T4, Qwen2.5-0.5B unless stated; files in `results/vllm/`)
+
+How to read the numbers: a percentage change is the mean of the per-seed changes against the baseline on
+the same seed (`src.vllm_ext.paired`, "mean pct"); it can differ from the ratio of the means in the table
+(for example int8's P99 below: −31 % per seed on average, 5281 against 6853 ms as means). The ± interval is
+the 95 % confidence interval of the paired difference in ms; "significant" means it excludes zero.
 
 **Correctness** (`check_report.txt`, run 9). With every block at full precision, all 8 conversations give
 exactly the replies and log-probabilities of vLLM's own offloading. With every block in int8, 7 of 8 replies
@@ -102,8 +133,9 @@ heavily loaded here (mean TTFT above a second). Our tier with the default knee k
 the host at full precision, which costs it most of int8's gain.
 
 **Other pool sizes.** 768 MiB GPU pool (3 seeds): no difference in the mean is significant, and int8 raises
-the median by 26-38 %. 1 GB (run 5): offloading itself barely matters (cached share 0.805 without, 0.807
-with). 256 MiB (run 8): the server is saturated (TTFT about 17 s), so that run measures queueing.
+the median by 26-38 %. 1 GB (run 5): offloading itself barely matters (cached share without and with it: 0.805 and 0.807 on
+seed 0, 0.777 and 0.770 on seed 1). 256 MiB (run 8): the server is saturated (mean TTFT 17-25 s), so that
+run measures queueing.
 
 **Knee sweep and Qwen2.5-1.5B** (runs 11 and 12): see section 4.
 
@@ -122,7 +154,7 @@ configurations in one Kaggle session. Mean reuse TTFT against vLLM's LRU offload
 
 A lower knee does **not** help. No knee differs significantly from int8-for-every-block, and the
 default knee 0.5 is the best of the three here. Two of the five seeds hit traffic bursts that saturate
-the server (mean TTFT 1.2-3.4 s, varying from run to run), which makes the runs noisy. The earlier gap
+the server (mean TTFT 1.3-3.4 s, varying from run to run), which makes the runs noisy. The earlier gap
 between the default knee and int8 (−15 % against −27 % over runs 9-10) is within that noise, not an
 effect of the knee. The default stays at 0.5.
 
@@ -142,7 +174,7 @@ effect of the knee. The default stays at 0.5.
 |---|---|---|
 | 5 | stage 1 | every policy tied at a 1 GB GPU pool; stage 1's scheduler-side scoring was slow (fixed in `fe56306`, 12× cheaper) |
 | 7 | stage 2 | worker tests pass; the end-to-end check could not start (its model length exceeded its GPU blocks; fixed) |
-| 8 | `fe56306` | 256 MiB pool saturated; int8 doubled the cached share but a per-layer worker was slow (fixed in `1f6b294`) |
+| 8 | `fe56306` | 256 MiB pool saturated; int8 more than doubled the cached share (0.29 to 0.71) but a per-layer worker was slow (fixed in `1f6b294`) |
 | 9 | `1f6b294` | correctness check passes; 512 and 768 MiB pools, 3 seeds |
 | 10 | `1f6b294` | 5 more seeds at 512 MiB |
 | 11 | `498a313` | knee sweep: a lower knee does not help; the default (0.5) is within noise of int8 |

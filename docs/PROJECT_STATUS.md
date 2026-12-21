@@ -15,9 +15,9 @@ built and how it works.
 | 1 | Adaptive importance score from five factors (recency, frequency, migration cost, compression benefit, GPU pressure) | **Done** | `importance_engine.py`, then re-expressed in milliseconds in `costmodel.py` |
 | 2 | Cost-benefit decision engine (keep / migrate / compress / evict), **integrated with vLLM** | **Engine done; vLLM integrated (CPU tier)** | A fifth action, compress-and-migrate, was added. The main GPU results come from our own engine on Hugging Face Transformers. On vLLM 0.34 the engine now runs as a plug-in for vLLM's CPU offloading tier (`src/vllm_ext/`, see 1.4) |
 | 3 | Tier Placement Manager across GPU/CPU | **Done** | `placement.py`; `gpu/tensor_store.py` applies every action to real tensors |
-| 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done** | Workload Monitor (`workload_monitor.py`); Adaptive Weight Tuner (`tuner.py`): quality budget, watermarks, host price by dual ascent, and the proposal's regret rule (a migrated block fetched back within 10 s raises the migration-cost weight) |
-| 5 | Benchmark against FIFO, LRU and MTDS-style baselines | **Done, and extended** | Also LRU+offload, a static compress-first ladder and an EVICPRESS-style baseline: 21 policies in all |
-| 6 | Measurable improvement in GPU use and latency | **Done** | Measured on a real T4: 18-22 % lower mean TTFT and 66-72 % lower P99 than LRU offloading (Qwen2.5-0.5B); 43-49 % lower mean TTFT with Qwen2.5-1.5B |
+| 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done; parts off by default** | Workload Monitor (`workload_monitor.py`): classifies traffic (on); its two adjustments (recency emphasis under surges, concurrency headroom) are implemented but off by default because they did not help on the tuning seeds. Adaptive Weight Tuner (`tuner.py`): quality budget and watermarks (on); host price by dual ascent (used by `Ours-ms+cm+dual`); the proposal's regret rule (a migrated block fetched back within 10 s raises the migration-cost weight) is implemented and tested but off by default: over 5 seeds on all five workloads and both regimes it changed mean TTFT by at most 1.2 ms, under 1 % (`results/regret/`). The headline variant `Ours-ms+host+cm` runs without the tuner |
+| 5 | Benchmark against FIFO, LRU and MTDS-style baselines | **Done, and extended** | Also LRU+offload, a static compress-first ladder and an EVICPRESS-style baseline. The final evaluation has 21 policies: 8 baselines and 13 variants of our engine |
+| 6 | Measurable improvement in GPU use and latency | **Done** | Measured on a real T4 (requests that continue a conversation): 18-22 % lower mean TTFT and 66-72 % lower P99 than LRU offloading (Qwen2.5-0.5B); 43-49 % lower mean TTFT with Qwen2.5-1.5B |
 
 ### 1.2 Metrics the abstract promised
 
@@ -40,7 +40,7 @@ built and how it works.
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
 | Phase II report in the standard format | **To do.** The v3 draft (10 Dec) is a short IEEE-style paper; the syllabus asks for the standard report format (30 marks) |
 | Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec) and the third and fourth GPU runs; author emails still to fill in |
-| Project diary / daily log (7 of the guide's 30 marks) | **Not in the repository.** The team must keep it; git history (about 30 dated commits) can support it |
+| Project diary / daily log (7 of the guide's 30 marks) | **Not in the repository.** The team must keep it; git history (about 60 dated commits) can support it |
 | Work breakdown and individual contributions | Team task: record who did what for the guide's 9-mark item |
 | Project expo, IPR | Optional |
 
@@ -65,8 +65,8 @@ built and how it works.
       - With every block in int8, 7 of 8 replies are identical.
     - Latency, 512 MiB GPU and host pools, 8 seeds, against vLLM's LRU offloading
       (`summary_g512_8seeds.txt`):
-      - int8 for every offloaded block: mean reuse TTFT 881 vs 1196 ms (-27 %) and P99 -31 %, both
-        significant. The cached share rises from 0.49 to 0.79.
+      - int8 for every offloaded block: mean reuse TTFT 881 vs 1196 ms; per seed, -27 % mean and -31 %
+        P99 on average (both significant; percentages are means of per-seed changes, see `docs/VLLM.md`). The cached share rises from 0.49 to 0.79.
       - Our engine with the knee: -15 %, faster on 7 of 8 seeds, not significant. It stores blocks at
         full precision until the host is half full, which is too cautious under this load.
     - With a 768 MiB GPU pool (3 seeds), no difference in the mean is significant, and int8 raises the
@@ -76,7 +76,7 @@ built and how it works.
       -21 % mean (faster on 5/5 seeds) and -26 % P99 (significant) against LRU offloading, within noise
       of int8 for every block.
     - Run 12 (Qwen2.5-1.5B, 3 seeds, saturated): full precision exact and int8 8/8 identical replies;
-      our tier -15 % mean and P99 on every seed.
+      our tier -15 % mean and P99 on every seed (P99 significant, mean not).
     - Details: `docs/VLLM.md`.
   - Within vLLM, int8 compression only happens on the CPU tier: vLLM gives no hook to compress
     blocks that stay on the GPU.
@@ -190,7 +190,7 @@ choose:
   - `quality.py` measures perplexity, top-1 agreement and KL with compressed blocks;
   - `kv_quant.py` is the int8 quantiser.
 - **Dashboard** (`dashboard.py`): a replayable HTML view of one run.
-- **Tests**: 327 automated tests; CI on Python 3.10, 3.11 and 3.13.
+- **Tests**: 395 automated tests (`docs/TEST_REPORT.md`); CI on Python 3.10, 3.11 and 3.13.
 
 ### 2.4 Baselines
 
@@ -206,13 +206,13 @@ choose:
 
 | Finding | Evidence |
 |---|---|
-| Real T4, Qwen2.5-0.5B, real traffic, 5 seeds: our engine with compress-and-migrate gets 42.2-44.4 ms mean TTFT, against LRU+offload 53.8, EVICPRESS-style 51.3 and MTDS-style 77.8. P99 falls from 424 ms to 117-146 ms | `results/gpu/engine_real_v3_05b.json` |
-| Real T4, Qwen2.5-1.5B (3 seeds): 140-156 ms with compress-and-migrate, against 273 for LRU+offload, 203 for EVICPRESS-style and 289 for MTDS-style | `results/gpu/engine_real_v3_15b.json` |
-| Real T4, roomy host (4 GB, 3 seeds): nothing is recomputed and LRU+offload (39.2 ms) is as fast as anything; the fixed host price compresses for no gain (42.8 ms), the self-adjusting price does not (39.7 ms) | `results/gpu/engine_real_v3_05b_roomy.json` |
+| Real T4, Qwen2.5-0.5B, real traffic, 5 seeds, mean TTFT of requests that continue a conversation: our engine with compress-and-migrate gets 42.2-44.4 ms, against LRU+offload 53.8, EVICPRESS-style 51.3 and MTDS-style 77.8. P99 falls from 424 ms to 117-146 ms | `results/gpu/engine_real_v3_05b.json` |
+| Real T4, Qwen2.5-1.5B (3 seeds), same measure: 140-156 ms with compress-and-migrate, against 273 for LRU+offload, 203 for EVICPRESS-style and 289 for MTDS-style | `results/gpu/engine_real_v3_15b.json` |
+| Real T4, roomy host (4 GB, 3 seeds): nothing is recomputed and LRU+offload (39.2 ms) is within 1 % of the fastest policy (EVICPRESS-style, 39.0 ms); the fixed host price compresses for no gain (42.8 ms), the self-adjusting price does not (39.7 ms) | `results/gpu/engine_real_v3_05b_roomy.json` |
 | Real T4, fourth run: the knee variant ties LRU+offload with a 4 GB host (0.5B: 38.1 vs 37.7 ms, no compressed reads; the fixed price is 41.3) and keeps the small-host gains (0.5B: 43.4 vs 53.1 ms; 1.5B, 5 seeds: 119.5 vs 237.8 ms, fastest of six). +dual is as good in both regimes (41.1 and 38.3 ms with 0.5B) | `results/gpu/summary_run4.txt` |
 | int8 KV blocks cost almost no accuracy: with every block compressed, perplexity changes by +0.07 % (0.5B) and −0.01 % (1.5B), and top-1 agreement is 99.6 % | `results/gpu/quality_*.json` |
-| The static compress-everything ladder matches our latency, but serves 81 % of reads from compressed blocks against our 32-48 % | same files |
-| Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm is significantly faster than LRU+offload and MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.18-3.2x that of LRU+offload | `results/final/summary.txt` |
+| The static compress-everything ladder matches our latency, but serves more reads from compressed blocks: 81 % against our 32-48 % with Qwen2.5-0.5B, 78 % against 63-73 % with Qwen2.5-1.5B | same files |
+| Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm (fixed host price, compress-and-migrate, no tuner) is significantly faster than LRU+offload and MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.18-3.2x that of LRU+offload | `results/final/summary.txt` |
 
 **Honest caveats:**
 - On vLLM, only the CPU tier is ours. The significant vLLM gain comes from int8 on that tier; our

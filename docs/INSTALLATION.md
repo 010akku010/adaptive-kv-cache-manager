@@ -26,7 +26,7 @@ If you only want to run things and not develop, `python -m pip install -e .` is 
 ## Check that it works
 
 ```bash
-python -m unittest discover -s tests       # 2-6 minutes depending on the machine; every test should pass
+python -m unittest discover -s tests       # 3-11 minutes depending on the machine; every test should pass or be skipped
 kv-demo --duration 60 --speed 0            # prints a side-by-side replay and a result table
 ```
 
@@ -76,9 +76,39 @@ python scripts/fetch_traces.py
 
 ```bash
 python -m pip install -e ".[gpu]"
-python -m unittest tests.test_gpu          # 16 tests; run on CPU with a tiny local model
+python -m unittest tests.test_gpu          # 19 tests; run on CPU with a tiny local model
 ```
 
-Without these packages the rest of the project works and these 16 tests are skipped. A CUDA GPU
+Without these packages the rest of the project works and these 19 tests are skipped. A CUDA GPU
 and model weights (downloaded automatically from Hugging Face) are needed for real measurements;
 see [`GPU_GUIDE.md`](GPU_GUIDE.md).
+
+## Live dashboard (optional)
+
+```bash
+python -m pip install -e ".[live]"           # FastAPI and uvicorn
+python -m src.live                           # then open http://127.0.0.1:8000
+```
+
+## vLLM plug-in (optional)
+
+Needs a CUDA GPU (a Kaggle T4 is enough) and vLLM 0.34.0, which the extra pins:
+
+```bash
+python -m pip install -e ".[vllm]"
+python -m unittest tests.test_vllm_worker tests.test_vllm_gpu_policy   # tests needing vLLM or CUDA are skipped without them
+```
+
+Installing the package registers the GPU-tier policy as a vLLM plug-in (entry point
+`vllm.general_plugins`). [`VLLM.md`](VLLM.md) explains how to run it.
+
+## Docker (optional)
+
+The image holds the simulator, the experiments and the live dashboard (CPU only):
+
+```bash
+docker build -t kv-cache-manager .
+docker run --rm -p 8000:8000 kv-cache-manager      # the live dashboard on http://localhost:8000
+```
+
+More commands are in [`USER_MANUAL.md`](USER_MANUAL.md).

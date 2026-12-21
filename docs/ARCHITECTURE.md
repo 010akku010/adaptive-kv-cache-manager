@@ -4,8 +4,8 @@
 
 The system has two halves. The **manager** decides what to do with each block of KV cache. The
 **simulator** replays request traffic against a manager so its decisions can be measured. The
-manager contains no simulator code, so the same decision modules can later be attached to a real
-serving engine.
+manager contains no simulator code, so the same decision modules also run on real serving engines:
+our Hugging Face engine (`src/gpu/`) and vLLM (`src/vllm_ext/`).
 
 ```mermaid
 flowchart LR
@@ -88,12 +88,14 @@ sequenceDiagram
 |---|---|
 | Core model | `metadata_collector.py` (block records, tiers), `memory_tracker.py` (capacity accounting), `clock.py` |
 | Scoring and decisions | `importance_engine.py` (v1 score), `costmodel.py` (millisecond model), `decision_engine.py` |
-| Control | `controller.py`, `placement.py`, `tuner.py`, `signals.py` |
-| Policies | `policies.py` (ours, the ladder, FIFO, LRU, LRU+offload, MTDS-style), `baselines.py` |
-| Simulation | `hardware.py`, `trace.py`, `realtrace.py`, `eventsim.py`, `metrics.py` |
-| Evaluation | `experiment.py`, `analysis.py`, `plots.py` |
+| Control | `controller.py`, `placement.py`, `tuner.py`, `signals.py`, `workload_monitor.py` (traffic classification) |
+| Policies | `policies.py` (ours, the ladder, FIFO, LRU, LRU+offload, MTDS-style), `evicpress.py` (EVICPRESS-style), `baselines.py` |
+| Simulation | `hardware.py`, `trace.py`, `realtrace.py`, `eventsim.py`, `metrics.py`, `performance_monitor.py` |
+| Evaluation | `experiment.py`, `analysis.py`, `plots.py`, `overhead.py` (decision cost per block) |
 | Real hardware | `gpu/kv_quant.py`, `gpu/tensor_store.py`, `gpu/engine.py`, `gpu/calibrate.py`, `gpu/quality.py` |
-| Demo | `demo.py`, `demo_page.py`, `docs/demo/` |
+| vLLM 0.34 plug-in | `vllm_ext/policy.py`, `scoring.py` (host-tier eviction), `spec.py`, `tier.py` (full/int8 host tier), `gpu_policy.py` (GPU prefix-cache eviction), `replay.py`, `check.py`, `summarize.py`, `paired.py` (see `docs/VLLM.md`) |
+| Demo | `demo.py`, `demo_page.py`, `docs/demo/`, `dashboard.py` (replay page), `live.py` (live dashboard, FastAPI) |
+| Review 1 harness (kept as a record) | `evaluate.py`, `simulator.py`, `workload.py` |
 
 ## Workloads: synthetic and real
 

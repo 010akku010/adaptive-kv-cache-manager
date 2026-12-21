@@ -182,7 +182,7 @@ deployment would have (`signals.py`), never on the evaluation metrics:
    never on `zipf` or `uniform`, in a few 10 s windows on `bursty`, `long_context` and the
    real traces (where blocks occasionally cannot get GPU room). Its effect is small: with a
    budget of 1.0, where the quality rule never binds, the tuned engine differs from the
-   static one by at most 2.9 ms per seed.
+   static one by at most 2.9 ms per seed on the synthetic workloads and 3.9 ms on the real traces.
 3. **Recency time constant** (off by default). A static sweep showed the time constant
    is a weak lever: from 5 s to 120 s (tuning seeds 100-101, host-starved) the GPU hit ratio
    moves 1-1.5 points, and mean latency 2% on `uniform` and 5% on `zipf`, where longer time
@@ -195,7 +195,31 @@ the OOM counter had been making the watermark rule fire constantly. The counter 
 fixed and covered by a regression test; the sensitivity sweep is what showed that
 `quality_penalty_ms` is the knob that actually decides behaviour.
 
-## Final evaluation (held-out seeds 0-4, 400 s traces, modelled T4 + ~1B model)
+## Final evaluation (21 policies, held-out seeds 0-9)
+
+`results/final/` repeats the evaluation with every policy added after the first one (EVICPRESS-style,
+`Ladder 1`, compress-and-migrate variants): 21 policies, 10 held-out seeds, five workloads, in three
+settings (assumed hardware with a 4 GB host pool, assumed hardware with 512 MB, and the measured T4
+profile with 512 MB), so 15 configurations. The real-traffic cells were re-run on 19 Dec after the
+simulator started storing a reply's KV when decoding ends. Run it with `results/final/run_one.sh`
+and summarise it with `python results/final/summarize.py` (output: `results/final/summary.txt`).
+
+`Ours-ms+host+cm` is the millisecond engine with a fixed host-memory price and the compress-and-migrate
+action, without the tuner. Paired differences in mean reuse TTFT (95 % intervals over the 10 seeds):
+
+- faster than `LRU+offload` and `MTDS-style` in all 15 configurations;
+- against `EVICPRESS-style`: faster in 12, no significant difference in 2, slower in 1
+  (`long_context`, 4 GB host: +1.4 ms);
+- against the static `Ladder 1`: faster in 5, no significant difference in 8, slower in 2 (real traffic
+  with a 512 MB host: +3.7 ms with assumed hardware, +24.6 ms with the T4 profile);
+- it serves 31-90 % of reads from compressed blocks, so these gains are bought with compression, like
+  the ladder's;
+- GPU-time capacity (requests per second of GPU time) is 1.18-3.22 times that of `LRU+offload`.
+
+The 5-seed tables below are the first evaluation (17 policies). Their synthetic-workload numbers are
+unaffected by the 19 Dec change; their real-trace numbers predate it.
+
+## First evaluation (17 policies, held-out seeds 0-4, 400 s traces, modelled T4 + ~1B model)
 
 Design decisions (parameter bounds, tuner rules) were made on separate *tuning seeds*
 (100-102); everything below uses seeds 0-4, which never influenced a decision. Numbers are
@@ -242,7 +266,7 @@ All "significant" claims below are paired differences over seeds whose 95% inter
 excludes zero (`python -m src.analysis`).
 
 1. **Using the host tier is the big win over eviction-only policies** (FIFO/LRU), by roughly
-   5-20x on P50 TTFT in the default regime. That follows from the hardware model (a swap-in
+   7-21x on P50 TTFT in the default regime. That follows from the hardware model (a swap-in
    is far cheaper than a recompute), not from our scoring.
 2. **When host memory is scarce, the millisecond engine is clearly better.** Ours-ms is
    significantly faster than `LRU+offload` on all four workloads (−15 to −70 ms), than
@@ -256,7 +280,7 @@ excludes zero (`python -m src.analysis`).
    perplexity by less than 0.07 % on Qwen2.5-0.5B and -1.5B (`results/gpu/`).
 4. **At equal compressed-read exposure, versus a static compress-first ladder, the result is
    mixed.** On `zipf` the tuned engine is 10-12% faster at low exposure (0.17-0.28) and on
-   par at higher exposure; on `long_context` it is about 1.5% faster at low exposure and on
+   par at higher exposure; on `long_context` it is 1.4-1.8% faster at low exposure and on
    par above; on `uniform` it is on par; on **`bursty` it is 12-16% slower**. We have a
    hypothesis for the bursty loss (recency/frequency scoring reacts more slowly than plain
    LRU to sudden hot-set changes) but have not tested it.
@@ -282,6 +306,7 @@ excludes zero (`python -m src.analysis`).
 
 ## Real-trace evaluation (ShareGPT conversations on BurstGPT timing)
 
+(Recorded before the 19 Dec simulator change; the final evaluation above re-ran real traffic with it.)
 The same 17 policies, held-out seeds 0-4 (each seed replays a different period of the BurstGPT
 log and a different sample of conversations), 400 s traces, modelled T4 + ~1B model. Load: 2 req/s
 over 80 active conversations, which gives an active working set comparable to `zipf` (2.9 GB vs
@@ -337,8 +362,9 @@ What the real traces show (paired 95% intervals, `*` = excludes zero):
   measures the per-block cost.
 - A request keeps its blocks pinned until its reply is fully decoded (10 ms per output token). On
   the real traces, whose replies average ~330 tokens, the 1 GB GPU pool is often full of pinned
-  blocks: for most policies 11-12.5% of block reads are served without being cached
-  (`oom_events`); only heavy compressors see fewer (down to 2.6% for `Ladder 1`). The synthetic
+  blocks: for most policies 11.8-12.6% of block reads are served without being cached
+  (`oom_events`, 5-seed evaluation, default regime); only heavy compressors see fewer (down to 2.7%
+  for `Ladder 1`). The synthetic
   workloads stay at or below about 1%.
 - `MTDS-style` re-implements only MTDS's two-level eviction (utilization thresholds 0.01 and 0.1,
   the paper's example values; levels 75% and 90% are our choice). With 60-200

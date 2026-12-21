@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
+import sys
 from collections import defaultdict
 from typing import Any, Dict, List
 
@@ -101,6 +102,7 @@ def summarize(rows: List[Dict[str, Any]], baseline: str = "offload-lru") -> str:
 
 
 def main(argv=None) -> None:
+    getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")  # ± and Δ, also on a Windows console
     p = argparse.ArgumentParser(description="Summarize vLLM replay results.")
     p.add_argument("path")
     p.add_argument("--baseline", default="offload-lru")

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import statistics as st
+import sys
 from typing import Dict, List, Tuple
 
 # t(0.975, df) for small df
@@ -60,6 +61,7 @@ def paired(paths: List[str], baseline: str = "offload-lru") -> str:
 
 
 def main(argv=None) -> None:
+    getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")  # ± and Δ, also on a Windows console
     p = argparse.ArgumentParser(description="Paired comparison of vLLM replay results against a baseline.")
     p.add_argument("paths", nargs="+")
     p.add_argument("--baseline", default="offload-lru")

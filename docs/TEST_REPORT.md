@@ -4,53 +4,54 @@ Generated 2026-12-21 by `scripts/make_test_report.py`. Python 3.10.11, Windows 1
 
 ## Summary
 
-**378 tests, 354 passed, 0 failed, 24 skipped, in 652 s.**
+**395 tests, 369 passed, 0 failed, 26 skipped, in 186 s.**
 
 | Category | What it checks | Tests | Passed | Failed | Skipped | Time (s) |
 |---|---|---:|---:|---:|---:|---:|
-| Unit | One module in isolation, with hand-computed expected values. | 246 | 246 | 0 | 0 | 274.6 |
-| Integration | Several modules wired together: controller + tracker + placement, the event simulator, the evaluation harness, real-trace replay, the real-tensor engine (a tiny local model on CPU; its next-token output must equal the uncached model's), and the vLLM int8 worker (needs CUDA; run on the Kaggle T4, skipped elsewhere). | 99 | 75 | 0 | 24 | 109.3 |
-| Functional | The user-facing demo and the live dashboard: recording, replay, live polling and export behave as documented. | 20 | 20 | 0 | 0 | 24.3 |
-| Stress | Heavy load, tiny memory pools and bursty traffic; the simulator's invariants must still hold. | 5 | 5 | 0 | 0 | 165.8 |
-| Performance | Wall-clock budgets that catch a quadratic slow-down. | 2 | 2 | 0 | 0 | 8.6 |
-| Acceptance | The project's headline claims (AC1-AC6) checked end to end. | 6 | 6 | 0 | 0 | 61.5 |
+| Unit | One module in isolation, with hand-computed expected values. | 263 | 261 | 0 | 2 | 46.7 |
+| Integration | Several modules wired together: controller + tracker + placement, the event simulator, the evaluation harness, real-trace replay, the real-tensor engine (a tiny local model on CPU; its next-token output must equal the uncached model's), and the vLLM int8 worker (needs CUDA; run on the Kaggle T4, skipped elsewhere). | 99 | 75 | 0 | 24 | 59.4 |
+| Functional | The user-facing demo and the live dashboard: recording, replay, live polling and export behave as documented. | 20 | 20 | 0 | 0 | 9.4 |
+| Stress | Heavy load, tiny memory pools and bursty traffic; the simulator's invariants must still hold. | 5 | 5 | 0 | 0 | 41.5 |
+| Performance | Wall-clock budgets that catch a quadratic slow-down. | 2 | 2 | 0 | 0 | 2.0 |
+| Acceptance | The project's headline claims (AC1-AC6) checked end to end. | 6 | 6 | 0 | 0 | 23.8 |
 
 ## By test module
 
 | Module | Category | Tests | Passed | Time (s) |
 |---|---|---:|---:|---:|
-| `test_acceptance` | Acceptance | 6 | 6 | 61.5 |
+| `test_acceptance` | Acceptance | 6 | 6 | 23.8 |
 | `test_analysis` | Unit | 16 | 16 | 0.0 |
 | `test_clock` | Unit | 7 | 7 | 0.0 |
-| `test_compress_migrate` | Unit | 17 | 17 | 1.6 |
+| `test_compress_migrate` | Unit | 17 | 17 | 0.5 |
 | `test_controller` | Integration | 16 | 16 | 0.0 |
 | `test_core_modules` | Unit | 26 | 26 | 0.0 |
 | `test_costmodel` | Unit | 24 | 24 | 0.0 |
-| `test_demo` | Functional | 12 | 12 | 17.6 |
-| `test_evaluate_harness` | Integration | 12 | 12 | 0.2 |
-| `test_eventsim` | Integration | 20 | 20 | 90.8 |
-| `test_evicpress` | Unit | 8 | 8 | 2.0 |
+| `test_demo` | Functional | 12 | 12 | 6.5 |
+| `test_evaluate_harness` | Integration | 12 | 12 | 0.1 |
+| `test_eventsim` | Integration | 20 | 20 | 28.4 |
+| `test_evicpress` | Unit | 8 | 8 | 0.8 |
 | `test_forward_setup` | Unit | 4 | 4 | 0.0 |
 | `test_gpu` | Integration | 19 | 0 | 0.0 |
-| `test_host_price` | Unit | 7 | 7 | 5.9 |
-| `test_live` | Functional | 8 | 8 | 6.8 |
+| `test_host_price` | Unit | 7 | 7 | 1.5 |
+| `test_live` | Functional | 8 | 8 | 3.0 |
 | `test_memory_capacity` | Unit | 7 | 7 | 0.0 |
 | `test_overhead` | Unit | 2 | 2 | 0.0 |
 | `test_placement` | Unit | 9 | 9 | 0.0 |
-| `test_plots` | Unit | 1 | 1 | 1.4 |
-| `test_realtrace` | Integration | 17 | 17 | 18.3 |
-| `test_regret` | Unit | 9 | 9 | 0.1 |
+| `test_plots` | Unit | 1 | 1 | 0.5 |
+| `test_realtrace` | Integration | 17 | 17 | 30.9 |
+| `test_regret` | Unit | 9 | 9 | 0.0 |
 | `test_reply_kv` | Integration | 10 | 10 | 0.0 |
-| `test_session_aware` | Unit | 4 | 4 | 2.9 |
-| `test_stress` | Stress + Performance | 7 | 7 | 174.4 |
+| `test_session_aware` | Unit | 4 | 4 | 0.8 |
+| `test_stress` | Stress + Performance | 7 | 7 | 43.4 |
 | `test_throughput` | Unit | 6 | 6 | 0.0 |
-| `test_trace_hardware_metrics` | Unit | 22 | 22 | 2.2 |
-| `test_tuner` | Unit | 33 | 33 | 256.0 |
+| `test_trace_hardware_metrics` | Unit | 22 | 22 | 0.7 |
+| `test_tuner` | Unit | 33 | 33 | 41.2 |
+| `test_vllm_gpu_policy` | Unit | 17 | 15 | 0.0 |
 | `test_vllm_scoring` | Unit | 7 | 7 | 0.0 |
 | `test_vllm_summarize` | Unit | 5 | 5 | 0.0 |
-| `test_vllm_tier` | Unit | 17 | 17 | 0.9 |
+| `test_vllm_tier` | Unit | 17 | 17 | 0.2 |
 | `test_vllm_worker` | Integration | 5 | 0 | 0.0 |
-| `test_workload_monitor` | Unit | 15 | 15 | 1.4 |
+| `test_workload_monitor` | Unit | 15 | 15 | 0.4 |
 
 ## Acceptance criteria
 
@@ -73,6 +74,6 @@ Generated 2026-12-21 by `scripts/make_test_report.py`. Python 3.10.11, Windows 1
 ## Not covered
 
 - The simulator has no model of compression error. `src/gpu/quality.py` measures it, and is tested on CPU with a tiny local model only.
-- Tests that need PyTorch (`test_gpu`) or CUDA (`test_vllm_worker`) are skipped on a machine without them. Both suites were run on the Kaggle T4: `test_gpu` 19/19 passed (`results/gpu/run4_log_03_gpu_tests.txt`), `test_vllm_worker` 5/5 passed (`results/vllm/run8_log_03_worker_tests.txt`, and again before every later vLLM run).
+- Tests that need PyTorch (`test_gpu`), CUDA (`test_vllm_worker`) or vLLM (two in `test_vllm_gpu_policy`) are skipped on a machine without them. Both suites were run on the Kaggle T4: `test_gpu` 19/19 passed (`results/gpu/run4_log_03_gpu_tests.txt`), `test_vllm_worker` 5/5 passed (`results/vllm/run8_log_03_worker_tests.txt`, and again before every later vLLM run).
 - Full-size models are exercised by the GPU runs (`results/gpu/`, `results/vllm/`), not by unit tests. The vLLM plug-in's end-to-end correctness check is `src/vllm_ext/check.py` (`results/vllm/check_report.txt`).
 - Wall-clock budgets are generous so they do not fail on slow CI machines; they are not benchmarks.

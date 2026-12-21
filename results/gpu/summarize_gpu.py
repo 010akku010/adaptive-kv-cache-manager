@@ -23,6 +23,7 @@ def paired(a, b):
 
 
 def main(paths):
+    getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")  # ± and Δ, also on a Windows console
     for path in paths:
         rows = json.load(open(path))
         by = defaultdict(dict)
