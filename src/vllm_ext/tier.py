@@ -188,6 +188,11 @@ class OffloadTier:
         e = self.entries.get(key)
         return "miss" if e is None else ("hit" if e.ready else "pending")
 
+    def held_as(self, key: Key) -> Optional[str]:
+        """How a readable block is held: FULL or INT8; None if absent or still being stored."""
+        e = self.entries.get(key)
+        return e.kind if e is not None and e.ready else None
+
     # ------------------------------------------------------------------ pricing
     def decide(self) -> str:
         """How to hold a block offered now: FULL, INT8 or SKIP (``mode`` fixes it for ablations)."""

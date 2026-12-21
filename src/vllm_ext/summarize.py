@@ -20,6 +20,9 @@ from typing import Any, Dict, List
 
 METRICS = (("reuse_ttft_mean_ms", "mean", 1), ("reuse_ttft_p50_ms", "P50", 1), ("reuse_ttft_p99_ms", "P99", 0),
            ("cached_share", "cached", 3))
+SERVING = (("throughput_tok_s", "tok/s", 1), ("e2e_mean_ms", "e2e mean (ms)", 0), ("gpu_util_mean", "GPU util %", 1))
+GPU_KEYS = ("victims", "victims_with_host_copy", "dead_victims", "fallbacks", "hits", "mean_usage",
+            "mean_resident_blocks", "choose_s", "hook_s")
 TIER_KEYS = ("stored_full", "stored_int8", "skipped", "evicted", "loaded_full", "loaded_int8", "allocation_failures",
              "manager_s")
 
@@ -63,6 +66,28 @@ def summarize(rows: List[Dict[str, Any]], baseline: str = "offload-lru") -> str:
             wins = sum(x < 0 for x in dm)
             out.append(f"{cfg:<15}{statistics.fmean(dm):>14.1f}{100 * statistics.fmean(dp):>9.1f}%"
                        f"{statistics.fmean(d99):>12.0f}{f'{wins}/{len(common)}':>12}")
+    serving = {cfg: runs for cfg, runs in by_cfg.items()
+               if any(r["summary"].get("throughput_tok_s") is not None for r in runs.values())}
+    if serving:
+        out += ["", "Serving: output throughput, end-to-end latency, GPU utilization (mean ± std over seeds)", ""]
+        head = f"{'config':<15}" + "".join(f"{label:>18}" for _, label, _ in SERVING)
+        out += [head, "-" * len(head)]
+        for cfg, runs in serving.items():
+            cells = []
+            for key, _, d in SERVING:
+                vals = [r["summary"][key] for r in runs.values() if r["summary"].get(key) is not None]
+                cells.append(f"{_ms(vals, d):>18}")
+            out.append(f"{cfg:<15}" + "".join(cells))
+    gpu = {cfg: [r["gpu_policy_stats"] for r in runs.values() if r.get("gpu_policy_stats")]
+           for cfg, runs in by_cfg.items()}
+    gpu = {c: g for c, g in gpu.items() if g}
+    if gpu:
+        out += ["", "Stage-3 GPU-tier counters (mean over seeds)", ""]
+        head = f"{'config':<15}" + "".join(f"{k:>14}" for k in GPU_KEYS)
+        out += [head, "-" * len(head)]
+        for cfg, stats in gpu.items():
+            cells = [f"{statistics.fmean(s.get(k, 0) or 0 for s in stats):>14.3f}" for k in GPU_KEYS]
+            out.append(f"{cfg:<15}" + "".join(cells))
     tiers = {cfg: [r["policy_stats"] for r in runs.values() if r.get("policy_stats")] for cfg, runs in by_cfg.items()}
     tiers = {c: t for c, t in tiers.items() if t and any(k in t[0] for k in TIER_KEYS)}
     if tiers:
