@@ -11,7 +11,9 @@ GPU after a load::
     "kv_connector_extra_config": {
         "spec_name": "AdaptiveOffloadingSpec", "spec_module_path": "src.vllm_ext.spec",
         "cpu_bytes_to_use": ..., "block_size": 16, "head_dim": 64,
-        "tier_mode": "adaptive"            # or "full" / "int8" (ablations)
+        "tier_mode": "adaptive",           # or "full" / "int8" (ablations)
+        "host_price_knee": 0.5,            # optional: host memory is free below this utilization
+        "host_price_multiplier": 2.0       # optional: the host price's scale (mu_h)
     }
 
 Scope (asserted at start-up): one KV-cache group, one GPU block per offloaded
@@ -415,19 +417,23 @@ class AdaptiveOffloadingSpec(OffloadingSpec):
                               head_dim=int(x.get("head_dim", 64)), dtype_bytes=2)
         self.num_slots = cpu_bytes // (self.fmt.slot_bytes * layers)
         self.mode = str(x.get("tier_mode", "adaptive"))
+        self.knee = float(x.get("host_price_knee", HOST_PRICE_KNEE))
+        self.multiplier = float(x.get("host_price_multiplier", HOST_PRICE_MULTIPLIER))
+        if not 0.0 <= self.knee < 1.0 or self.multiplier < 0.0:
+            raise ValueError(f"host_price_knee {self.knee} must be in [0, 1), multiplier {self.multiplier} >= 0")
         self._manager: AdaptiveManager | None = None
         self._worker: Int8Worker | None = None
 
     def get_manager(self) -> OffloadingManager:
         if self._manager is None:
             profile = load_profile(os.environ.get("KVCM_PROFILE", os.path.join(_REPO, "results", "gpu", "profile.json")))
-            params = MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True,
-                              cpu_price_knee=HOST_PRICE_KNEE)
+            params = MsParams(cpu_price_multiplier=self.multiplier, compress_migrate=True,
+                              cpu_price_knee=self.knee)
             tier = OffloadTier(self.num_slots, self.fmt, profile, mode=self.mode, params=params,
                                block_tokens=self.tokens_per_block[0])
             self._manager = AdaptiveManager(tier, enable_events=self.kv_events_config.enable_kv_cache_events)
-            logger.info("AdaptiveOffloadingSpec: %s mode, %d host slots of %d B per layer",
-                        self.mode, self.num_slots, self.fmt.slot_bytes)
+            logger.info("AdaptiveOffloadingSpec: %s mode, knee %.2f, multiplier %.2f, %d host slots of %d B per layer",
+                        self.mode, self.knee, self.multiplier, self.num_slots, self.fmt.slot_bytes)
         return self._manager
 
     def get_worker(self, kv_caches: CanonicalKVCaches) -> OffloadingWorker:

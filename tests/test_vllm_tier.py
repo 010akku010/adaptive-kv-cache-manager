@@ -53,6 +53,19 @@ class TestDecision(unittest.TestCase):
         t._free = t._free[:30]  # 70 % used
         self.assertEqual(t.decide(), INT8)
 
+    def test_a_lower_knee_switches_to_int8_earlier(self):
+        def first_int8(knee):
+            params = MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True, cpu_price_knee=knee)
+            t = tier(num_slots=200, params=params)
+            for used in range(200):
+                t._free = list(range(200 - used))
+                if t.decide() == INT8:
+                    return used / 200
+            return 1.0
+        at = [first_int8(k) for k in (0.0, 0.25, 0.5)]
+        self.assertTrue(at[0] < at[1] < at[2], at)
+        self.assertGreaterEqual(at[2], 0.5)  # nothing is compressed below the knee
+
     def test_without_the_host_price_everything_is_full(self):
         t = tier(num_slots=100, params=MsParams(compress_migrate=True))
         t._free = t._free[:1]

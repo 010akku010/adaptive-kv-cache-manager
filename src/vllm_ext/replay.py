@@ -48,6 +48,11 @@ CONFIGS: Dict[str, Optional[Dict[str, Any]]] = {
     # Ablations of stage 2: always full precision (our eviction, our worker), always int8.
     "adaptive-full": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "full"},
     "adaptive-int8": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "int8"},
+    # Knee sweep (21 Dec): the default knee 0.5 keeps the first ~58 % of the host at full precision.
+    "adaptive-k0": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "adaptive",
+                    "host_price_knee": 0.0},
+    "adaptive-k25": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "adaptive",
+                     "host_price_knee": 0.25},
     # LRU offloading that also logs the KV layout the worker receives (probe.py)
     "probe-layout": {"spec_name": "LayoutProbeSpec", "spec_module_path": "src.vllm_ext.probe"},
 }
