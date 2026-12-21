@@ -38,12 +38,27 @@ CATEGORY_OF_MODULE = {
     "test_gpu": "Integration",
     "test_demo": "Functional",
     "test_acceptance": "Acceptance",
+    "test_compress_migrate": "Unit",
+    "test_evicpress": "Unit",
+    "test_forward_setup": "Unit",
+    "test_host_price": "Unit",
+    "test_regret": "Unit",
+    "test_session_aware": "Unit",
+    "test_throughput": "Unit",
+    "test_workload_monitor": "Unit",
+    "test_vllm_scoring": "Unit",
+    "test_vllm_tier": "Unit",
+    "test_vllm_summarize": "Unit",
+    "test_reply_kv": "Integration",
+    "test_live": "Functional",
+    "test_vllm_worker": "Integration",
+    "test_overhead": "Unit",
 }
 CATEGORY_ORDER = ["Unit", "Integration", "Functional", "Stress", "Performance", "Acceptance"]
 DESCRIPTION = {
     "Unit": "One module in isolation, with hand-computed expected values.",
-    "Integration": "Several modules wired together: controller + tracker + placement, the event simulator, the evaluation harness, real-trace replay, and the real-tensor engine (a tiny local model on CPU; its next-token output must equal the uncached model's).",
-    "Functional": "The user-facing demo: recording, replay and export behave as documented.",
+    "Integration": "Several modules wired together: controller + tracker + placement, the event simulator, the evaluation harness, real-trace replay, the real-tensor engine (a tiny local model on CPU; its next-token output must equal the uncached model's), and the vLLM int8 worker (needs CUDA; run on the Kaggle T4, skipped elsewhere).",
+    "Functional": "The user-facing demo and the live dashboard: recording, replay, live polling and export behave as documented.",
     "Stress": "Heavy load, tiny memory pools and bursty traffic; the simulator's invariants must still hold.",
     "Performance": "Wall-clock budgets that catch a quadratic slow-down.",
     "Acceptance": "The project's headline claims (AC1-AC6) checked end to end.",
@@ -180,8 +195,12 @@ def main() -> int:
         "",
         "- The simulator has no model of compression error. `src/gpu/quality.py` measures it, and is tested on "
         "CPU with a tiny local model only.",
-        "- The real-model engine is tested on CPU with a tiny local model; nothing is tested on a GPU or with a "
-        "full-size model (that is the pending GPU phase).",
+        "- Tests that need PyTorch (`test_gpu`) or CUDA (`test_vllm_worker`) are skipped on a machine without "
+        "them. Both suites were run on the Kaggle T4: `test_gpu` 19/19 passed (`results/gpu/run4_log_03_gpu_tests.txt`), "
+        "`test_vllm_worker` 5/5 passed (`results/vllm/run8_log_03_worker_tests.txt`, and again before every later "
+        "vLLM run).",
+        "- Full-size models are exercised by the GPU runs (`results/gpu/`, `results/vllm/`), not by unit tests. The "
+        "vLLM plug-in's end-to-end correctness check is `src/vllm_ext/check.py` (`results/vllm/check_report.txt`).",
         "- Wall-clock budgets are generous so they do not fail on slow CI machines; they are not benchmarks.",
         "",
     ]

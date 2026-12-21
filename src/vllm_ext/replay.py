@@ -16,7 +16,8 @@ includes vLLM's queueing and batching. One configuration per process:
 
 Configurations (``CONFIGS``): ``gpu-only`` (vLLM's prefix cache, no offload),
 ``offload-lru``, ``offload-arc`` (vLLM's built-in policies), ``offload-fifo``
-and ``cost-aware`` (ours, ``policy.py``).
+and ``cost-aware`` (ours, ``policy.py``), ``adaptive`` and its variants (our host
+tier, ``spec.py``). See docs/VLLM.md.
 """
 
 from __future__ import annotations

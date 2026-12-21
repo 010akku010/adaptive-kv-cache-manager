@@ -1,0 +1,40 @@
+Run 11 (21 Dec 2026), commit 498a313: knee sweep, Qwen2.5-0.5B, 512 MiB GPU and host pools, seeds 0-4, one session.
+
+Reuse TTFT (ms) and cached share, mean ± std over seeds [0, 1, 2, 3, 4]
+
+config                       mean               P50               P99            cached
+---------------------------------------------------------------------------------------
+offload-lru         1134.6 ±856.8       173.7 ±48.7        7473 ±3802      0.484 ±0.047
+adaptive-int8        839.8 ±652.7       185.6 ±18.8        5239 ±3596      0.783 ±0.012
+adaptive             855.7 ±615.9       186.5 ±19.8        5688 ±3155      0.777 ±0.008
+adaptive-k25       1155.1 ±1346.7      432.3 ±547.3        5099 ±5058      0.791 ±0.012
+adaptive-k0         1026.8 ±909.0       196.3 ±26.2        5167 ±4753      0.788 ±0.012
+
+Paired against offload-lru on the same seeds (negative = faster)
+
+config             Δmean (ms)   Δmean %   ΔP99 (ms)  lower mean
+---------------------------------------------------------------
+adaptive-int8          -294.9    -28.2%       -2235         5/5
+adaptive               -278.9    -21.4%       -1785         5/5
+adaptive-k25             20.5    -12.5%       -2374         4/5
+adaptive-k0            -107.8    -19.1%       -2306         4/5
+
+Stage-2 tier counters (mean over seeds)
+
+config            stored_full   stored_int8       skipped       evicted   loaded_full   loaded_int8allocation_failures     manager_s
+------------------------------------------------------------------------------------------------------------------------------------
+adaptive-int8             0.0       12111.6           0.0        6816.6           0.0        5416.2           0.0           1.4
+adaptive               1528.4       11041.8           0.0        7305.4         473.2        4398.6           0.0           1.7
+adaptive-k25            973.0       11269.8           0.0        6962.6         319.6        5120.2           0.0           1.8
+adaptive-k0             431.8       11948.6           0.0        7087.4         125.0        5117.0           0.0           1.8
+
+seeds [0, 1, 2, 3, 4]
+offload-lru    n=5 mean  1134.6  P50  173.7  P99   7473  cached 0.484
+adaptive       n=5 mean   855.7  P50  186.5  P99   5688  cached 0.777
+adaptive-int8  n=5 mean   839.8  P50  185.6  P99   5239  cached 0.783
+adaptive      mean  diff   -278.9 � 475.9 ns   mean pct  -21.4%  lower on 5/5  pct per seed [-13, -8, -43, -25, -18]
+adaptive      p50   diff    +12.8 �  45.9 ns   mean pct  +11.8%  lower on 1/5  pct per seed [-19, 29, 25, 1, 24]
+adaptive      p99   diff  -1785.1 �1283.7 SIG  mean pct  -26.1%  lower on 5/5  pct per seed [-17, -14, -31, -34, -35]
+adaptive-int8 mean  diff   -294.9 � 262.8 SIG  mean pct  -28.2%  lower on 5/5  pct per seed [-15, -25, -25, -35, -40]
+adaptive-int8 p50   diff    +11.9 �  56.9 ns   mean pct  +12.3%  lower on 2/5  pct per seed [-24, 25, 46, -2, 15]
+adaptive-int8 p99   diff  -2234.5 � 793.5 SIG  mean pct  -37.7%  lower on 5/5  pct per seed [-17, -22, -27, -58, -65]

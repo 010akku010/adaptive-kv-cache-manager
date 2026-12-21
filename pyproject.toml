@@ -19,6 +19,8 @@ dev = ["ruff>=0.5", "mypy>=1.10", "matplotlib>=3.7"]
 gpu = ["torch>=2.1", "transformers>=4.56"]
 # Live dashboard (src/live.py).
 live = ["fastapi>=0.100", "uvicorn>=0.23"]
+# vLLM plug-in (src/vllm_ext): the OffloadingConnector extension points it uses are in vLLM 0.34.
+vllm = ["vllm==0.34.0"]
 
 [project.scripts]
 kv-demo = "src.demo:main"

@@ -41,6 +41,7 @@ real model. See [`docs/GPU_GUIDE.md`](docs/GPU_GUIDE.md).
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Design, decision pipeline, data flow, platform assumptions |
 | [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) | Test evidence by category, acceptance criteria |
 | [`docs/GPU_GUIDE.md`](docs/GPU_GUIDE.md) | Running the real-hardware phase: where, which model, in what order |
+| [`docs/VLLM.md`](docs/VLLM.md) | The vLLM plug-in: how it works, what it covers, how to run it, results |
 | [`src/README.md`](src/README.md) | Module map, evaluation results and known limitations |
 | [`data/real/README.md`](data/real/README.md) | The real-trace data: sources, licences, how it is derived |
 
@@ -82,4 +83,15 @@ evaluation, demo, packaging and CI, Phase II added:
 - **Final evaluation:** 10 held-out seeds, both host regimes, and both the assumed and the measured
   T4 hardware (`results/final/`).
 
-vLLM integration remains future work, for the reasons given in [`docs/GPU_GUIDE.md`](docs/GPU_GUIDE.md).
+- **vLLM 0.34 plug-in** (`src/vllm_ext/`, [`docs/VLLM.md`](docs/VLLM.md)): the engine runs vLLM's CPU
+  offloading tier without modifying vLLM, choosing which host blocks to drop (position-aware) and whether
+  each offloaded block is kept at full precision or as int8 (quantized on the GPU):
+  - full-precision blocks come back exactly (replies identical to vLLM's own offloading, Qwen2.5-0.5B
+    and -1.5B);
+  - with 512 MiB GPU and host pools (Qwen2.5-0.5B, 8 seeds), int8 on the host tier lowers mean TTFT by
+    27 % and P99 by 31 % against vLLM's LRU offloading. The engine's own choice (default knee) gained
+    15 % there and 21 % in a later 5-seed run, faster than LRU on 12 of 13 seeds, but not significant
+    on its own. Lowering the knee did not help;
+  - with Qwen2.5-1.5B (3 seeds, heavily loaded), the engine is 15 % faster than LRU offloading in mean
+    and P99 on every seed;
+  - blocks on the GPU stay under vLLM's own LRU: vLLM has no hook for per-block GPU actions.

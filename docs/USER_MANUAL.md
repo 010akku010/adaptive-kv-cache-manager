@@ -115,6 +115,21 @@ top-1 agreement and KL divergence as more KV blocks are served compressed; `engi
 on the real model with a real tiered KV cache and measures TTFT. [`GPU_GUIDE.md`](GPU_GUIDE.md) gives
 the full procedure.
 
+## 2b. Run inside vLLM
+
+With `pip install -e ".[vllm]"` (vLLM 0.34) and a CUDA GPU, the engine runs as a plug-in for vLLM's CPU
+offloading tier:
+
+```bash
+python -m src.vllm_ext.replay --config adaptive --seed 0 --gpu-pool-mb 512 --cpu-pool-mb 512 \
+                              --out results/vllm/run.json
+python -m src.vllm_ext.summarize results/vllm/run.json
+```
+
+`--config` picks the host tier: `offload-lru` (vLLM's own), `cost-aware` (our eviction), `adaptive` (our
+eviction and our full-precision/int8 choice), and ablations. [`VLLM.md`](VLLM.md) explains each one, the
+correctness check (`src.vllm_ext.check`) and the measured results.
+
 ### How to read the results
 
 - **TTFT** is the time from a request arriving to its first token, for requests that continue an
@@ -164,3 +179,5 @@ receives a `PolicyContext` and returns an object with a `relieve()` method.
   real model.
 - The engine does not yet beat a simple static "compress first" baseline on every workload; the
   README lists where it wins and where it loses.
+- Inside vLLM the engine controls only the CPU (host) tier; blocks on the GPU stay under vLLM's own
+  prefix cache ([`VLLM.md`](VLLM.md)).
