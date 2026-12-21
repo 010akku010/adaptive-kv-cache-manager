@@ -3,8 +3,8 @@
 Implementation status: foundation hardening (Step 1), the event-driven simulator
 (Step 2), the millisecond cost model plus Adaptive Weight Tuner (Step 3) and the
 replay of real traces are complete and evaluated on held-out seeds. The real-hardware
-package (`src/gpu/`) is tested on CPU and has been run on a Kaggle T4 (`results/gpu/`). vLLM integration is
-future work.
+package (`src/gpu/`) is tested on CPU and has been run on a Kaggle T4 (`results/gpu/`). The engine also runs
+inside vLLM 0.34 as a plug-in for its CPU offloading tier (`src/vllm_ext/`, `docs/VLLM.md`).
 
 ## Modules in this package
 
@@ -39,7 +39,7 @@ future work.
 | Real-model serving engine with a tiered KV cache (measured TTFT) | `gpu/engine.py` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
 | Hardware calibration (replaces the assumed numbers) | `gpu/calibrate.py`, `hardware.load_profile` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
 | Accuracy cost of compressed KV (perplexity, top-1, KL) | `gpu/quality.py` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
-| vLLM integration | — | Future work (reasons in `docs/GPU_GUIDE.md`) |
+| vLLM integration: our eviction (stage 1) and our full/int8 host tier (stage 2) inside vLLM 0.34 | `vllm_ext/` | ✅ Implemented + tested; run on a Kaggle T4 (`results/vllm/`, `docs/VLLM.md`). Covers vLLM's host tier only |
 
 ## How the pieces fit together
 
@@ -252,8 +252,8 @@ excludes zero (`python -m src.analysis`).
    from compressed data. The simulator has no accuracy model, so `quality_penalty_ms`
    is the only place that cost enters; at penalties of about 2 ms or more compression is
    never chosen and the gain disappears (it falls back to `LRU+offload`). A real quality
-   measurement (for example perplexity with a quantised KV cache in vLLM) is required
-   before these latency numbers can be called wins.
+   measurement was therefore needed: `src/gpu/quality.py` found that int8 KV blocks change
+   perplexity by less than 0.07 % on Qwen2.5-0.5B and -1.5B (`results/gpu/`).
 4. **At equal compressed-read exposure, versus a static compress-first ladder, the result is
    mixed.** On `zipf` the tuned engine is 10-12% faster at low exposure (0.17-0.28) and on
    par at higher exposure; on `long_context` it is about 1.5% faster at low exposure and on
@@ -347,8 +347,9 @@ What the real traces show (paired 95% intervals, `*` = excludes zero):
   weaker baseline than `LRU+offload`, and it is not the full MTDS system.
 - All blocks are the same size; pools are scaled down (1 GB GPU / 4 GB CPU) so the
   *ratio* of working set to GPU memory creates pressure while runs stay fast.
-- Bandwidth and throughput values are **assumed typical figures, not measurements**
-  (`hardware.py`); calibrate them on real hardware during vLLM integration.
+- Bandwidth and throughput values in `hardware.py` are **assumed typical figures**;
+  `src/gpu/calibrate.py` measured the real ones on a T4 (`results/gpu/profile*.json`), and
+  `--profile-file` makes the simulator use them.
 - The synthetic workloads are *models* of conversation reuse. The `real` workload replays recorded
   conversations and arrival timing, but which session an arrival belongs to is modelled (uniform over
   80 active sessions, 5 s minimum think time), arrivals are time-scaled to 2 req/s, and token counts

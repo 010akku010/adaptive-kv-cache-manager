@@ -1,0 +1,15 @@
+00_clone: OK in 0.0 min
+01_gpu_info: OK in 0.2 min
+02_install: OK in 4.4 min
+03_probe_layout: OK in 2.1 min
+04_smoke_cost_aware: OK in 1.3 min
+05_gpu-only_s0: OK in 4.6 min
+06_offload-lru_s0: OK in 4.7 min
+07_offload-arc_s0: OK in 4.7 min
+08_offload-fifo_s0: OK in 4.7 min
+09_cost-aware_s0: OK in 4.7 min
+10_gpu-only_s1: OK in 4.2 min
+11_offload-lru_s1: OK in 4.2 min
+12_offload-arc_s1: OK in 4.2 min
+13_offload-fifo_s1: OK in 4.2 min
+14_cost-aware_s1: OK in 4.2 min

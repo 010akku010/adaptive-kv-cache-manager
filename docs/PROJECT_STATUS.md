@@ -13,9 +13,9 @@ built and how it works.
 | # | Objective | Status | Notes |
 |---|---|---|---|
 | 1 | Adaptive importance score from five factors (recency, frequency, migration cost, compression benefit, GPU pressure) | **Done** | `importance_engine.py`, then re-expressed in milliseconds in `costmodel.py` |
-| 2 | Cost-benefit decision engine (keep / migrate / compress / evict), **integrated with vLLM** | **Engine done; vLLM not done** | A fifth action, compress-and-migrate, was added. A real-GPU engine on Hugging Face Transformers replaces vLLM (see 1.4) |
+| 2 | Cost-benefit decision engine (keep / migrate / compress / evict), **integrated with vLLM** | **Engine done; vLLM integrated (CPU tier)** | A fifth action, compress-and-migrate, was added. The main GPU results come from our own engine on Hugging Face Transformers. On vLLM 0.34 the engine now runs as a plug-in for vLLM's CPU offloading tier (`src/vllm_ext/`, see 1.4) |
 | 3 | Tier Placement Manager across GPU/CPU | **Done** | `placement.py`; `gpu/tensor_store.py` applies every action to real tensors |
-| 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done** | Workload Monitor (`workload_monitor.py`); Adaptive Weight Tuner (`tuner.py`): quality budget, watermarks, host price by dual ascent |
+| 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done** | Workload Monitor (`workload_monitor.py`); Adaptive Weight Tuner (`tuner.py`): quality budget, watermarks, host price by dual ascent, and the proposal's regret rule (a migrated block fetched back within 10 s raises the migration-cost weight) |
 | 5 | Benchmark against FIFO, LRU and MTDS-style baselines | **Done, and extended** | Also LRU+offload, a static compress-first ladder and an EVICPRESS-style baseline: 21 policies in all |
 | 6 | Measurable improvement in GPU use and latency | **Done** | Measured on a real T4: 18-22 % lower mean TTFT and 66-72 % lower P99 than LRU offloading (Qwen2.5-0.5B); 43-49 % lower mean TTFT with Qwen2.5-1.5B |
 
@@ -34,9 +34,9 @@ built and how it works.
 
 | Deliverable (plan / syllabus) | Status |
 |---|---|
-| Working prototype | **Done** (simulator and real-GPU engine), **but not on vLLM** |
+| Working prototype | **Done** (simulator and real-GPU engine). **The vLLM plug-in runs on a T4**: exact for full-precision blocks; int8 on the host tier -27 % mean TTFT (8 seeds) |
 | Evaluation harness with baseline comparisons | **Done**: multi-seed, held-out seeds, paired 95 % confidence intervals |
-| Live dashboard of tier decisions | **Done as a replay dashboard**: one HTML file that plays a run second by second (`src/dashboard.py`). Not a live Streamlit app |
+| Live dashboard of tier decisions | **Done** (20 Dec): `src/live.py` serves the decisions live with FastAPI while the policies run; `src/dashboard.py` writes the same panels to one HTML file for replay |
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
 | Phase II report in the standard format | **To do.** The v3 draft (10 Dec) is a short IEEE-style paper; the syllabus asks for the standard report format (30 marks) |
 | Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec) and the third and fourth GPU runs; author emails still to fill in |
@@ -46,30 +46,57 @@ built and how it works.
 
 ### 1.4 What was dropped or changed, and why (say this before the examiners ask)
 
-- **vLLM integration.** The plan scheduled it for months 4-5. We built our own serving engine on
-  Hugging Face Transformers instead. In that engine the unchanged policies move, quantise and
-  recompute real KV tensors, and TTFT is measured with a wall clock. Reasons:
-  1. vLLM's block manager does not expose per-block migrate or compress hooks.
-  2. Its prefix cache recomputes every block after the first missing one, so per-block eviction
-     needs a position-dependent cost (future work).
-  3. Kaggle's free T4 time is limited.
-- **Live dashboard.** It replays a run rather than showing one live. It shows the same panels
-  (memory per tier, traffic class, actions, decision log with each action's net utility).
-- **Tech stack.** FastAPI, Streamlit and Docker were not needed. The core needs only the Python
-  standard library.
+- **vLLM integration, done late and in a narrower form.** The plan scheduled it for months 4-5.
+  Our main GPU results come from our own serving engine on Hugging Face Transformers, in which the
+  unchanged policies move, quantise and recompute real KV tensors. vLLM's block manager has no
+  per-block migrate or compress hooks, so in December we used the one extension point vLLM 0.34
+  offers, its CPU offloading connector:
+  1. **Stage 1** (`src/vllm_ext/policy.py`, `scoring.py`): our cost model, with a position-aware
+     eviction cost (vLLM's prefix cache recomputes every block after the first missing one),
+     chooses which blocks the CPU tier drops.
+  2. **Stage 2** (`src/vllm_ext/spec.py`, `tier.py`): for each block vLLM offloads, the engine
+     chooses to store it at full precision or as int8. The int8 path quantizes on the GPU. Per
+     block, the engine picks the action with the highest net utility from the same cost model.
+  - **Results (runs 5-10, 21 Dec; `results/vllm/`):**
+    - Correctness:
+      - The worker's GPU tests pass on the T4.
+      - End to end (`check_report.txt`), full-precision mode gives exactly the replies and
+        log-probabilities of vLLM's own offloading: 8 of 8 conversations.
+      - With every block in int8, 7 of 8 replies are identical.
+    - Latency, 512 MiB GPU and host pools, 8 seeds, against vLLM's LRU offloading
+      (`summary_g512_8seeds.txt`):
+      - int8 for every offloaded block: mean reuse TTFT 881 vs 1196 ms (-27 %) and P99 -31 %, both
+        significant. The cached share rises from 0.49 to 0.79.
+      - Our engine with the knee: -15 %, faster on 7 of 8 seeds, not significant. It stores blocks at
+        full precision until the host is half full, which is too cautious under this load.
+    - With a 768 MiB GPU pool (3 seeds), no difference in the mean is significant, and int8 raises the
+      median by 26-38 %.
+    - Runs 5 (1 GB pool, offloading barely used) and 8 (256 MiB, saturated) are kept as records.
+    - Run 11 (knee sweep, 5 seeds, one session): a lower knee does not help. The default knee gives
+      -21 % mean (faster on 5/5 seeds) and -26 % P99 (significant) against LRU offloading, within noise
+      of int8 for every block.
+    - Run 12 (Qwen2.5-1.5B, 3 seeds, saturated): full precision exact and int8 8/8 identical replies;
+      our tier -15 % mean and P99 on every seed.
+    - Details: `docs/VLLM.md`.
+  - Within vLLM, int8 compression only happens on the CPU tier: vLLM gives no hook to compress
+    blocks that stay on the GPU.
+- **SSD tier.** Dropped by the team: the project tiers GPU and host memory only, as the
+  proposal's scope line ("single-GPU <-> CPU tiering") already says.
+- **Tech stack.** The live dashboard uses FastAPI (optional extra `live`), and one page serves both
+  live and replay, so Streamlit was not needed. Docker was not needed. The core needs only the
+  Python standard library.
 
 ### 1.5 Timeline against the plan
 
 | Planned month | Milestone | Outcome |
 |---|---|---|
-| 1 | GPU access, vLLM setup, literature | GPU access via Kaggle (T4); literature done; vLLM replaced as above |
+| 1 | GPU access, vLLM setup, literature | GPU access via Kaggle (T4); literature done; vLLM set up in December (see 1.4) |
 | 2 | Memory Tracker, Metadata Collector, FIFO/LRU baselines | Done (Review 1) |
 | 3-4 | Importance Engine, Decision Engine, Workload Monitor, Weight Tuner | Done |
-| 4-5 | Placement Manager integration with vLLM | Placement done; real-GPU engine instead of vLLM |
+| 4-5 | Placement Manager integration with vLLM | Placement done on our own real-GPU engine; vLLM plug-in for its CPU tier built and measured in December |
 | 5 | Baseline comparison, experiments, dashboard, report | Experiments, dashboard, final 10-seed evaluation, four GPU runs and the conference paper done (19 Dec); report to do |
 
-**Overall:** about 90 % of what was promised is built and measured. The open items are vLLM (a
-substitute exists and the reason is documented), the report in the standard format, the diary and
+**Overall:** about 90 % of what was promised is built and measured. The open items are the report in the standard format, the diary and
 the final presentation.
 
 ### 1.6 Work done on 16 December before writing the paper
@@ -143,6 +170,9 @@ choose:
    - raises or lowers the quality penalty so that the share of compressed reads stays within the
      operator's budget;
    - optionally adjusts the host-memory price by dual ascent;
+   - optionally corrects the importance weights from outcomes (the proposal's regret rule): when
+     more than 25 % of migrated blocks are read again within 10 s, the migration-cost weight is
+     raised; regretted compressions lower the compression-benefit weight;
    - lowers the watermarks after out-of-memory events.
 
 ### 2.3 Platforms the same policy code runs on
@@ -184,7 +214,8 @@ choose:
 | Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm is significantly faster than LRU+offload and MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.18-3.2x that of LRU+offload | `results/final/summary.txt` |
 
 **Honest caveats:**
-- We are not on vLLM.
+- On vLLM, only the CPU tier is ours. The significant vLLM gain comes from int8 on that tier; our
+  engine's own choice there (with the knee) gained 15 %, not significantly.
 - The MTDS-style and EVICPRESS-style baselines re-implement the published decision rules; they are
   not the original systems.
 - The simulator's pools are scaled down so that small models feel memory pressure.

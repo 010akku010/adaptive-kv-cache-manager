@@ -44,6 +44,17 @@ Mechanisms
    Lagrange multiplier for "the host does not overflow", found online
    instead of hand-set per machine.
 
+5. **Action regret (optional, off by default).**  The proposal's correction
+   rule: "if a migrated block is immediately fetched back, its migration-cost
+   weight is corrected upward". ``Signals`` remembers every MIGRATE /
+   COMPRESS_MIGRATE and COMPRESS for ``regret_window_s``; an action whose
+   block is read again inside that window is a *regret* (its cost was paid
+   almost at once, for nothing). When the regret share of migrations exceeds
+   a target, ``ImportanceWeights.migration_cost`` is raised, so the engine
+   migrates such blocks less readily; when it is comfortably under, the weight
+   relaxes back to its configured value. Regretted compressions lower
+   ``compression_benefit`` (the freed memory was overvalued) in the same way.
+
 Design choices (and why)
 ------------------------
 * **Rule-based feedback, not learned.**  Each adjustment has a stated cause
@@ -117,6 +128,15 @@ class TunerConfig:
     host_price_min: float = 0.05  # the multiplier never drops to 0 once the rule is on
     host_price_max: float = 50.0
 
+    # 5. Action regret: importance weights corrected from outcomes (off by default).
+    adapt_weights: bool = False
+    regret_target: float = 0.25  # share of actions whose block is read again within the window
+    regret_slack: float = 0.5
+    min_actions: int = 10  # ignore windows with fewer actions of that kind
+    weight_step: float = 1.25
+    migration_weight_max: float = 4.0
+    compression_weight_min: float = 0.25
+
     def __post_init__(self) -> None:
         if self.window_s <= 0:
             raise ValueError("window_s must be positive")
@@ -144,6 +164,10 @@ class TunerConfig:
             raise ValueError("host raise/lower factors must be > 1")
         if not 0.0 < self.host_price_min <= self.host_price_max:
             raise ValueError("require 0 < host_price_min <= host_price_max")
+        if not 0.0 < self.regret_target < 1.0 or not 0.0 < self.regret_slack < 1.0:
+            raise ValueError("regret_target and regret_slack must be in (0, 1)")
+        if self.weight_step <= 1.0:
+            raise ValueError("weight_step must be > 1")
 
 
 @dataclass(frozen=True)
@@ -158,6 +182,8 @@ class TunerRecord:
     low_watermark: float
     reasons: tuple = ()
     cpu_price_multiplier: float = 0.0
+    migration_weight: float = 1.0
+    compression_weight: float = 1.0
 
 
 def quantile(values: List[float], q: float) -> float:
@@ -186,6 +212,8 @@ class AdaptiveWeightTuner:
         self._last_snapshot: CounterSnapshot = self.signals.snapshot()
         self._last_step_time: Optional[float] = None
         self._quiet_windows = 0
+        self._home_migration_weight = self.engine.weights.migration_cost
+        self._home_compression_weight = self.engine.weights.compression_benefit
         cm = self.engine.cost_model
         self._quality_max_ms = (
             self.config.quality_max_ms
@@ -223,6 +251,8 @@ class AdaptiveWeightTuner:
             self._adapt_tau(reasons)
         if cfg.adapt_host_price:
             self._adapt_host_price(stats, reasons)
+        if cfg.adapt_weights:
+            self._adapt_weights(stats, reasons)
 
         record = TunerRecord(
             time_s=now,
@@ -233,6 +263,8 @@ class AdaptiveWeightTuner:
             low_watermark=self.controller_config.low_watermark,
             reasons=tuple(reasons),
             cpu_price_multiplier=self.engine.params.cpu_price_multiplier,
+            migration_weight=self.engine.weights.migration_cost,
+            compression_weight=self.engine.weights.compression_benefit,
         )
         self.history.append(record)
         return record
@@ -278,6 +310,33 @@ class AdaptiveWeightTuner:
         if abs(new - old) > 1e-12:
             params.cpu_price_multiplier = new
             reasons.append(f"host price x{old:.2f}->x{new:.2f} ({cause})")
+
+    def _adapt_weights(self, stats: WindowStats, reasons: List[str]) -> None:
+        cfg, w = self.config, self.engine.weights
+        if stats.migrations >= cfg.min_actions:
+            rate, old = stats.migration_regrets / stats.migrations, w.migration_cost
+            if rate > cfg.regret_target:
+                new = min(cfg.migration_weight_max, old * cfg.weight_step)
+            elif rate < cfg.regret_target * cfg.regret_slack:
+                new = max(self._home_migration_weight, old / cfg.weight_step)
+            else:
+                new = old
+            if abs(new - old) > 1e-12:
+                w.migration_cost = new
+                reasons.append(f"migration-cost weight {old:.2f}->{new:.2f} "
+                               f"({stats.migration_regrets}/{stats.migrations} migrated blocks read back)")
+        if stats.compressions >= cfg.min_actions:
+            rate, old = stats.compression_regrets / stats.compressions, w.compression_benefit
+            if rate > cfg.regret_target:
+                new = max(cfg.compression_weight_min, old / cfg.weight_step)
+            elif rate < cfg.regret_target * cfg.regret_slack:
+                new = min(self._home_compression_weight, old * cfg.weight_step)
+            else:
+                new = old
+            if abs(new - old) > 1e-12:
+                w.compression_benefit = new
+                reasons.append(f"compression-benefit weight {old:.2f}->{new:.2f} "
+                               f"({stats.compression_regrets}/{stats.compressions} compressed blocks read back)")
 
     def _adapt_watermarks(self, stats: WindowStats, reasons: List[str]) -> None:
         cfg, cc = self.config, self.controller_config

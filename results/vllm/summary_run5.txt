@@ -1,0 +1,17 @@
+vLLM run 5 (19 Dec 2026): vLLM 0.34.0 on a Kaggle T4, Qwen2.5-0.5B, real traffic (ShareGPT on BurstGPT timing),
+200 s per run (first 60 s warm-up), GPU pool 1024 MiB, host pool 512 MiB. Reuse TTFT in ms (wall clock, includes queueing).
+
+config         seed    n     mean      p50      p99  cached
+gpu-only          0  211    318.7     88.4   2448.8   0.805
+offload-lru       0  211    275.7     94.6   1480.2   0.807
+offload-arc       0  211    277.4     95.3   1469.7   0.807
+offload-fifo      0  211    277.9     93.4   1413.9   0.807
+cost-aware        0  211    281.1    104.3   1366.2   0.810
+gpu-only          1  152     84.4     78.1    231.1   0.777
+offload-lru       1  152     90.0     84.9    219.7   0.770
+offload-arc       1  152     92.1     87.7    228.7   0.770
+offload-fifo      1  152     91.8     86.3    217.7   0.770
+cost-aware        1  152    101.9     96.1    270.4   0.774
+
+cost-aware = stage 1 (CostAwarePolicy ranks the CPU tier's victims). Its policy re-scored
+1089228 blocks in 399 passes on seed 0, inside vLLM's scheduler process.

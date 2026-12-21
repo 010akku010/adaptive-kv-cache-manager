@@ -126,26 +126,20 @@ the first reply token is generated autoregressively, and the rest of the reply j
 teacher-forced pass; host blocks are always copied back (no load-vs-recompute choice); the memory
 pools budget the persistent blocks, not the transient working copy.
 
-## 5. vLLM: should the project integrate it?
+## 5. vLLM
 
-**Recommendation: not before the report; present it as future work.** Reasons:
+Done in December, after steps 1-4, as a plug-in for vLLM 0.34's CPU offloading tier: see
+[`VLLM.md`](VLLM.md). The two concerns this section used to raise were handled as follows.
 
-1. **The research question does not need it.** The question is which block to keep, move,
-   compress or drop. The HF-based engine answers it on real hardware with full control and exact
-   measurement. vLLM would add batching and throughput numbers, not a better answer to that question.
-2. **Its prefix cache has different semantics.** vLLM's automatic prefix caching reuses a request's
-   cached blocks only up to the first missing block and recomputes everything after it. Our engine
-   recomputes only the missing blocks. Under vLLM, evicting a block early in a conversation costs
-   far more than evicting a late one, so the cost model would need a position term (the cost of
-   evicting block *i* includes recomputing every block after it). That is a model change, not just an
-   integration task.
-3. **Version churn and hardware support.** vLLM's KV-offloading hook (the KV-connector interface used
-   by LMCache) and its supported-GPU list change between releases. Check the release you install
-   against a T4 before planning around it.
+1. **Prefix-cache semantics.** vLLM reuses a conversation's blocks only up to the first missing one, so
+   the plug-in's eviction is position-aware: dropping a block also costs every block after it, and
+   blocks whose predecessor is gone are dropped first (`src/vllm_ext/scoring.py`).
+2. **Version churn.** The plug-in targets vLLM 0.34.0 (pinned in the `vllm` extra), whose
+   `OffloadingConnector` accepts an external `CachePolicy` and an external `OffloadingSpec`. vLLM's
+   FlashAttention 2 does not support the T4; vLLM falls back to another attention backend on its own.
 
-If time remains after steps 1-4, the route is: implement a vLLM KV connector, or extend LMCache's
-CPU offloading, that calls our `PressureDrivenController` to choose victims; keep `MemoryTracker`
-in sync with vLLM's block pool; and add the position-dependent eviction cost from point 2.
+vLLM has no hook for per-block actions on GPU-resident blocks, so under vLLM the engine decides only for
+the host tier.
 
 ## 6. Pitfalls
 

@@ -247,6 +247,7 @@ class EventSimulator:
                     access_ms += prof.forward_setup_ms
                 in_run = recomputed
                 self.signals.record_reuse_gap(now - block.last_access)
+                self.signals.record_block_read(bid, now)
                 self.collector.record_access(bid)
         if self._reply_kv:
             # Prefill only the new prompt: the previous reply is already in the cache.
@@ -406,7 +407,9 @@ class EventSimulator:
 
     def _run_policy(self) -> None:
         prof = self.config.profile
+        now = self.clock.now()
         for result in self.policy.relieve():
+            self.signals.record_action(result.block_id, result.executed_action, now)
             moved_mb = offloaded_mb(self.collector, result)
             transfer_ms = prof.transfer_ms(moved_mb) if moved_mb else 0.0
             self.metrics.record_action(result, transfer_ms, moved_mb)

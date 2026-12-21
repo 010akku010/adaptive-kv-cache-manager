@@ -106,6 +106,8 @@ def scale_load(workload: Workload, factor: float) -> Workload:
 
 # The tuner with only the host-price rule on (no quality budget, fixed watermarks).
 HOST_DUAL_TUNER = TunerConfig(adapt_quality=False, adapt_watermarks=False, adapt_host_price=True)
+# The tuner with only the action-regret rule on.
+REGRET_TUNER = TunerConfig(adapt_quality=False, adapt_watermarks=False, adapt_weights=True)
 
 
 def full_policy_specs() -> List[PolicySpec]:
@@ -163,6 +165,11 @@ def extra_policy_specs() -> List[PolicySpec]:
         ms_adaptive_spec("Ours-ms+host+cm+knee",
                          params=MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True,
                                          cpu_price_knee=HOST_PRICE_KNEE)),
+        # The proposal's regret rule: migration/compression weights corrected from outcomes.
+        ms_adaptive_spec("Ours-ms+host+cm+knee+regret",
+                         params=MsParams(cpu_price_multiplier=HOST_PRICE_MULTIPLIER, compress_migrate=True,
+                                         cpu_price_knee=HOST_PRICE_KNEE),
+                         tuner_config=REGRET_TUNER),
     ]
 
 

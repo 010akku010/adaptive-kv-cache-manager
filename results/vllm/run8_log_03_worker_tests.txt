@@ -1,0 +1,13 @@
+W1220 12:12:59.557000 68 torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1220 12:12:59.558000 68 torch/_library/opaque_object.py:288] register_opaque_type is deprecated, use register_custom_class instead
+W1220 12:12:59.558000 68 torch/_library/opaque_object.py:211] typ='value' is deprecated, use typ='constant' instead
+test_round_trip_error_is_bounded_by_half_a_step (tests.test_vllm_worker.TestQuantizer.test_round_trip_error_is_bounded_by_half_a_step) ... ok
+test_only_full_or_only_int8 (tests.test_vllm_worker.TestWorker.test_only_full_or_only_int8) ... ok
+test_pointers_for_other_tensors_are_rejected (tests.test_vllm_worker.TestWorker.test_pointers_for_other_tensors_are_rejected) ... ok
+test_round_trip_bf16 (tests.test_vllm_worker.TestWorker.test_round_trip_bf16) ... ok
+test_round_trip_fp16 (tests.test_vllm_worker.TestWorker.test_round_trip_fp16) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.490s
+
+OK

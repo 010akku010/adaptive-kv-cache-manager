@@ -18,9 +18,9 @@ the last ``window`` seconds.
 
 from __future__ import annotations
 
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field, fields
-from typing import Deque, List
+from typing import Deque, List, Tuple
 
 _COUNTER_FIELDS = (
     "requests",
@@ -33,7 +33,21 @@ _COUNTER_FIELDS = (
     "cpu_evictions",
     "oom_events",
     "pcie_wait_ms",
+    "migrations",
+    "migration_regrets",
+    "compressions",
+    "compression_regrets",
+    "evictions",
+    "eviction_regrets",
 )
+
+# Actions whose outcome is checked, and the counters they feed.
+_REGRET_COUNTERS = {
+    "MIGRATE": ("migrations", "migration_regrets"),
+    "COMPRESS_MIGRATE": ("migrations", "migration_regrets"),
+    "COMPRESS": ("compressions", "compression_regrets"),
+    "EVICT": ("evictions", "eviction_regrets"),
+}
 
 
 @dataclass(frozen=True)
@@ -50,6 +64,12 @@ class CounterSnapshot:
     cpu_evictions: int = 0
     oom_events: int = 0
     pcie_wait_ms: float = 0.0
+    migrations: int = 0
+    migration_regrets: int = 0
+    compressions: int = 0
+    compression_regrets: int = 0
+    evictions: int = 0
+    eviction_regrets: int = 0
 
     def minus(self, earlier: "CounterSnapshot") -> "WindowStats":
         """What happened between ``earlier`` and this snapshot."""
@@ -70,6 +90,12 @@ class WindowStats:
     cpu_evictions: int = 0
     oom_events: int = 0
     pcie_wait_ms: float = 0.0
+    migrations: int = 0
+    migration_regrets: int = 0
+    compressions: int = 0
+    compression_regrets: int = 0
+    evictions: int = 0
+    eviction_regrets: int = 0
 
     @property
     def recompute_ratio(self) -> float:
@@ -88,9 +114,12 @@ class WindowStats:
 
 @dataclass
 class Signals:
-    """Mutable counters plus a bounded memory of recent block re-use gaps."""
+    """Mutable counters plus a bounded memory of recent block re-use gaps and actions."""
 
     max_gaps: int = 1024
+    # An action is a *regret* when its block is read again within this many seconds:
+    # the block was migrated (or compressed, or evicted) just before it was needed.
+    regret_window_s: float = 10.0
     requests: int = 0
     accesses: int = 0
     gpu_hits: int = 0
@@ -101,7 +130,14 @@ class Signals:
     cpu_evictions: int = 0
     oom_events: int = 0
     pcie_wait_ms: float = 0.0
+    migrations: int = 0
+    migration_regrets: int = 0
+    compressions: int = 0
+    compression_regrets: int = 0
+    evictions: int = 0
+    eviction_regrets: int = 0
     _gaps: Deque[float] = field(default_factory=deque, repr=False)
+    _recent: "OrderedDict[str, Tuple[str, float]]" = field(default_factory=OrderedDict, repr=False)
 
     def __post_init__(self) -> None:
         self._gaps = deque(self._gaps, maxlen=self.max_gaps)
@@ -136,6 +172,30 @@ class Signals:
 
     def record_oom(self) -> None:
         self.oom_events += 1
+
+    def record_action(self, block_id: str, action: str, now: float) -> None:
+        """A policy action was carried out on a block; its outcome is judged at the block's next read."""
+        counters = _REGRET_COUNTERS.get(action)
+        if counters is None:
+            return
+        setattr(self, counters[0], getattr(self, counters[0]) + 1)
+        self._recent.pop(block_id, None)
+        self._recent[block_id] = (action, now)
+        while self._recent:  # forget actions whose window has closed (oldest first)
+            _, (_, t) = next(iter(self._recent.items()))
+            if now - t <= self.regret_window_s:
+                break
+            self._recent.popitem(last=False)
+
+    def record_block_read(self, block_id: str, now: float) -> None:
+        """A block was read; if it was acted on within the regret window, that action was a regret."""
+        entry = self._recent.pop(block_id, None)
+        if entry is None:
+            return
+        action, t = entry
+        if now - t <= self.regret_window_s:
+            regrets = _REGRET_COUNTERS[action][1]
+            setattr(self, regrets, getattr(self, regrets) + 1)
 
     def record_reuse_gap(self, gap_s: float) -> None:
         """Seconds between two consecutive reads of the same block."""

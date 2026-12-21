@@ -1,0 +1,12 @@
+512 MiB GPU pool, seeds 0-2 (run 9) and 3-7 (run 10, commit 1f6b294), paired against offload-lru:
+
+seeds [0, 1, 2, 3, 4, 5, 6, 7]
+offload-lru    n=8 mean  1195.7  P50  441.6  P99   6853  cached 0.485
+adaptive       n=8 mean  1076.1  P50  366.4  P99   5742  cached 0.775
+adaptive-int8  n=8 mean   881.2  P50  270.8  P99   5281  cached 0.788
+adaptive      mean  diff   -119.6 ± 237.4 ns   mean pct  -15.3%  lower on 7/8  pct per seed [-16, -20, -19, -19, -29, -25, -17, 23]
+adaptive      p50   diff    -75.1 ± 301.6 ns   mean pct  +16.7%  lower on 2/8  pct per seed [-26, 25, 59, 3, 24, 41, -44, 51]
+adaptive      p99   diff  -1110.3 ±1284.3 ns   mean pct  -23.3%  lower on 7/8  pct per seed [-4, -16, -23, -26, -69, -49, -23, 26]
+adaptive-int8 mean  diff   -314.5 ± 301.3 SIG  mean pct  -26.9%  lower on 8/8  pct per seed [-19, -24, -45, -34, -35, -19, -38, -2]
+adaptive-int8 p50   diff   -170.8 ± 493.2 ns   mean pct   +9.1%  lower on 3/8  pct per seed [-29, 21, 58, -1, 15, 46, -76, 39]
+adaptive-int8 p99   diff  -1572.0 ± 789.0 SIG  mean pct  -31.0%  lower on 8/8  pct per seed [-11, -14, -39, -53, -68, -42, -16, -4]

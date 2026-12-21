@@ -295,7 +295,9 @@ function drawActions() {
   const total = s => ACTIONS.reduce((n, a) => n + (s[a] || 0), 0);
   const yMax = niceMax(Math.max(1, ...r.samples.map(total)));
   const f = frame($("actChart"), 200, yMax, v => v.toFixed(0), {label: "Actions per second"});
-  const bw = Math.max(1, f.pw / Math.max(1, r.samples.length) - (r.samples.length > 150 ? 0 : 2));
+  // Live: size bars for the whole run, not for the seconds received so far.
+  const nBars = DATA.live ? Math.max(r.samples.length, Math.round(DATA.duration_s)) : r.samples.length;
+  const bw = Math.max(1, f.pw / Math.max(1, nBars) - (nBars > 150 ? 0 : 2));
   for (const s of past) {
     let base = 0;
     ACTIONS.forEach((a, i) => {
@@ -365,7 +367,7 @@ function drawCompare() {
 }
 
 function drawAll() {
-  $("timeLbl").textContent = `${cursor.toFixed(0)} / ${DATA.duration_s.toFixed(0)} s`;
+  $("timeLbl").textContent = `${cursor.toFixed(0)} / ${DATA.duration_s.toFixed(0)} s` + (DATA.liveStatus || "");
   drawTiles(); drawMemory(); drawClasses(); drawActions(); drawTTFT(); drawLog();
 }
 
@@ -400,8 +402,47 @@ function init() {
     root.dataset.theme = dark ? "light" : "dark";
     drawAll(); drawCompare();
   };
+  if (DATA.live) startLive();
   drawCompare(); drawAll();
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawAll, 120); });
+}
+// Live mode (src/live.py): poll the server once a second for new samples and
+// decisions. The cursor follows the newest second unless the slider is moved
+// back; moving it to the right end follows again.
+function startLive() {
+  const slider = $("slider");
+  let follow = true, liveNow = 0;
+  cursor = 0; slider.max = 0; slider.value = 0;
+  slider.addEventListener("input", () => { follow = cursor >= Math.floor(liveNow); });
+  $("play").style.display = "none";
+  DATA.liveStatus = " · connecting";
+  const poll = async () => {
+    let upd = null;
+    try {
+      const since = JSON.stringify(DATA.runs.map(r => [r.samples.length, r.logTotal || 0]));
+      const res = await fetch("api/state?since=" + encodeURIComponent(since), {cache: "no-store"});
+      if (res.ok) upd = await res.json();
+    } catch (e) { /* server gone or restarting: keep what we have, try again */ }
+    if (upd) {
+      upd.runs.forEach((u, i) => {
+        const r = DATA.runs[i];
+        r.samples.push(...u.samples);
+        r.log.push(...u.log);
+        if (r.log.length > 4000) r.log.splice(0, r.log.length - 4000);
+        r.logTotal = u.log_total; r.summary = u.summary; r.error = u.error;
+      });
+      liveNow = upd.now;
+      slider.max = Math.floor(liveNow);
+      if (follow) { cursor = liveNow; slider.value = slider.max; }
+      const errs = DATA.runs.filter(r => r.error && r.error !== "stopped").map(r => `${r.name}: ${r.error}`);
+      DATA.liveStatus = (upd.done ? " · finished" : " · live") + (errs.length ? " · error: " + errs.join("; ") : "");
+    } else {
+      DATA.liveStatus = " · reconnecting";
+    }
+    drawCompare(); drawAll();
+    if (!upd || !upd.done) setTimeout(poll, 1000);
+  };
+  poll();
 }
 init();
 </script>
