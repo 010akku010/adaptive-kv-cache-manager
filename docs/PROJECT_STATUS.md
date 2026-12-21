@@ -84,7 +84,7 @@ built and how it works.
   proposal's scope line ("single-GPU <-> CPU tiering") already says.
 - **Tech stack.** The live dashboard uses FastAPI (optional extra `live`), and one page serves both
   live and replay, so Streamlit was not needed. A `Dockerfile` packages the simulator, the
-  experiments and the dashboard (CPU; built and run on Docker 29.1: the dashboard streams from the
+  experiments and the dashboard (CPU; built and run on Docker 29.10: the dashboard streams from the
   container). The core needs only the Python standard library.
 
 ### 1.5 Timeline against the plan
