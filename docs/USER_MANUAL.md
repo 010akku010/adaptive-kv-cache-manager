@@ -69,6 +69,20 @@ the run again.
 Pacing only slows the simulator down: a live run ends with exactly the numbers of an unpaced run.
 `python -m src.dashboard` writes the same panels to one HTML file for replaying a finished run.
 
+### In Docker
+
+The image holds the simulator, the experiments and the dashboard (CPU only, about 250 MB):
+
+```bash
+docker build -t kv-cache-manager .
+docker run --rm -p 8000:8000 kv-cache-manager                        # the live dashboard on http://localhost:8000
+docker run --rm -p 8000:8000 kv-cache-manager python -m src.live --host 0.0.0.0 --workload real --speed 2
+docker run --rm kv-cache-manager python -m src.demo --workload zipf  # any other entry point
+```
+
+Pass `--host 0.0.0.0` whenever you override the command with `src.live`, or the page is not reachable
+from outside the container. The vLLM plug-in is not in this image: it needs a CUDA GPU (section 2b).
+
 ## 2. Run an experiment
 
 ```bash

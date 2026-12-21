@@ -7,6 +7,7 @@
 FROM python:3.11-slim
 
 WORKDIR /app
+ENV PYTHONUNBUFFERED=1
 # The core needs only the standard library; the dashboard needs FastAPI and uvicorn (the "live" extra).
 RUN pip install --no-cache-dir "fastapi>=0.100" "uvicorn>=0.23"
 
