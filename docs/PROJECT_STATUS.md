@@ -13,7 +13,7 @@ built and how it works.
 | # | Objective | Status | Notes |
 |---|---|---|---|
 | 1 | Adaptive importance score from five factors (recency, frequency, migration cost, compression benefit, GPU pressure) | **Done** | `importance_engine.py`, then re-expressed in milliseconds in `costmodel.py` |
-| 2 | Cost-benefit decision engine (keep / migrate / compress / evict), **integrated with vLLM** | **Engine done; vLLM integrated, evaluation in progress** | A fifth action, compress-and-migrate, was added. The main GPU results come from our own engine on Hugging Face Transformers. On vLLM 0.34 the engine now runs as a plug-in for vLLM's CPU offloading tier (`src/vllm_ext/`, see 1.4) |
+| 2 | Cost-benefit decision engine (keep / migrate / compress / evict), **integrated with vLLM** | **Engine done; vLLM integrated (CPU tier)** | A fifth action, compress-and-migrate, was added. The main GPU results come from our own engine on Hugging Face Transformers. On vLLM 0.34 the engine now runs as a plug-in for vLLM's CPU offloading tier (`src/vllm_ext/`, see 1.4) |
 | 3 | Tier Placement Manager across GPU/CPU | **Done** | `placement.py`; `gpu/tensor_store.py` applies every action to real tensors |
 | 4 | Workload-aware adaptation and a self-tuning weight mechanism | **Done** | Workload Monitor (`workload_monitor.py`); Adaptive Weight Tuner (`tuner.py`): quality budget, watermarks, host price by dual ascent, and the proposal's regret rule (a migrated block fetched back within 10 s raises the migration-cost weight) |
 | 5 | Benchmark against FIFO, LRU and MTDS-style baselines | **Done, and extended** | Also LRU+offload, a static compress-first ladder and an EVICPRESS-style baseline: 21 policies in all |
@@ -34,7 +34,7 @@ built and how it works.
 
 | Deliverable (plan / syllabus) | Status |
 |---|---|
-| Working prototype | **Done** (simulator and real-GPU engine). **The vLLM plug-in runs on a T4**; its latency results are still being measured |
+| Working prototype | **Done** (simulator and real-GPU engine). **The vLLM plug-in runs on a T4**: exact for full-precision blocks; int8 on the host tier -27 % mean TTFT (8 seeds) |
 | Evaluation harness with baseline comparisons | **Done**: multi-seed, held-out seeds, paired 95 % confidence intervals |
 | Live dashboard of tier decisions | **Done** (20 Dec): `src/live.py` serves the decisions live with FastAPI while the policies run; `src/dashboard.py` writes the same panels to one HTML file for replay |
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
@@ -57,14 +57,21 @@ built and how it works.
   2. **Stage 2** (`src/vllm_ext/spec.py`, `tier.py`): for each block vLLM offloads, the engine
      chooses to store it at full precision or as int8. The int8 path quantizes on the GPU. Per
      block, the engine picks the action with the highest net utility from the same cost model.
-  - **Status, 20 Dec:**
-    - The worker's GPU tests pass on the T4: full-precision blocks come back byte-for-byte, and the
-      int8 error stays within half a quantization step.
-    - Run 5 (1 GB GPU pool): every policy tied, and offloading itself served almost nothing.
-    - Run 8 (256 MiB GPU pool): the server was saturated, so TTFT measured queueing. int8 more than
-      doubled the cached share (0.71 against 0.29 for LRU), but a slow per-layer worker made it
-      slower overall. The worker has been fixed.
-    - Run 9 (512 and 768 MiB) is pending. See `results/vllm/`.
+  - **Results (runs 5-10, 21 Dec; `results/vllm/`):**
+    - Correctness:
+      - The worker's GPU tests pass on the T4.
+      - End to end (`check_report.txt`), full-precision mode gives exactly the replies and
+        log-probabilities of vLLM's own offloading: 8 of 8 conversations.
+      - With every block in int8, 7 of 8 replies are identical.
+    - Latency, 512 MiB GPU and host pools, 8 seeds, against vLLM's LRU offloading
+      (`summary_g512_8seeds.txt`):
+      - int8 for every offloaded block: mean reuse TTFT 881 vs 1196 ms (-27 %) and P99 -31 %, both
+        significant. The cached share rises from 0.49 to 0.79.
+      - Our engine with the knee: -15 %, faster on 7 of 8 seeds, not significant. It stores blocks at
+        full precision until the host is half full, which is too cautious under this load.
+    - With a 768 MiB GPU pool (3 seeds), no difference in the mean is significant, and int8 raises the
+      median by 26-38 %.
+    - Runs 5 (1 GB pool, offloading barely used) and 8 (256 MiB, saturated) are kept as records.
   - Within vLLM, int8 compression only happens on the CPU tier: vLLM gives no hook to compress
     blocks that stay on the GPU.
 - **SSD tier.** Dropped by the team: the project tiers GPU and host memory only, as the
@@ -80,11 +87,10 @@ built and how it works.
 | 1 | GPU access, vLLM setup, literature | GPU access via Kaggle (T4); literature done; vLLM set up in December (see 1.4) |
 | 2 | Memory Tracker, Metadata Collector, FIFO/LRU baselines | Done (Review 1) |
 | 3-4 | Importance Engine, Decision Engine, Workload Monitor, Weight Tuner | Done |
-| 4-5 | Placement Manager integration with vLLM | Placement done on our own real-GPU engine; vLLM plug-in for its CPU tier built in December, evaluation in progress |
+| 4-5 | Placement Manager integration with vLLM | Placement done on our own real-GPU engine; vLLM plug-in for its CPU tier built and measured in December |
 | 5 | Baseline comparison, experiments, dashboard, report | Experiments, dashboard, final 10-seed evaluation, four GPU runs and the conference paper done (19 Dec); report to do |
 
-**Overall:** about 90 % of what was promised is built and measured. The open items are the vLLM
-evaluation (the plug-in runs; latency results pending), the report in the standard format, the diary and
+**Overall:** about 90 % of what was promised is built and measured. The open items are the report in the standard format, the diary and
 the final presentation.
 
 ### 1.6 Work done on 16 December before writing the paper
@@ -202,7 +208,8 @@ choose:
 | Simulation, 15 configurations x 10 held-out seeds: Ours-ms+host+cm is significantly faster than LRU+offload and MTDS-style in all 15 and than EVICPRESS-style in 12; against Ladder 1 it wins 5, ties 8 and loses 2. GPU-time capacity is 1.18-3.2x that of LRU+offload | `results/final/summary.txt` |
 
 **Honest caveats:**
-- On vLLM, only the CPU tier is ours, and its latency results are still being measured.
+- On vLLM, only the CPU tier is ours. The significant vLLM gain comes from int8 on that tier; our
+  engine's own choice there (with the knee) gained 15 %, not significantly.
 - The MTDS-style and EVICPRESS-style baselines re-implement the published decision rules; they are
   not the original systems.
 - The simulator's pools are scaled down so that small models feel memory pressure.
