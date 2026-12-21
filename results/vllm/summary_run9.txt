@@ -1,0 +1,60 @@
+Run 9 (20-21 Dec 2026), commit 1f6b294: vLLM 0.34 on a Kaggle T4, Qwen2.5-0.5B, real traffic, 200 s, host 512 MiB.
+
+End-to-end check (check_report.txt): adaptive-full gives 8/8 replies identical to vLLM's own offloading,
+logprob difference 0; int8 gives 7/8 identical, 88 % of tokens before the first difference,
+mean |logprob diff| 0.017.
+
+===== GPU pool 512 MiB
+Reuse TTFT (ms) and cached share, mean ± std over seeds [0, 1, 2]
+
+config                       mean               P50               P99            cached
+---------------------------------------------------------------------------------------
+gpu-only            1432.6 ±938.3       167.2 ±87.5        9451 ±1876      0.346 ±0.117
+offload-lru         1159.0 ±494.8       164.9 ±83.2         8517 ±482      0.469 ±0.069
+cost-aware          1287.5 ±714.2       171.9 ±80.6        8893 ±1392      0.458 ±0.075
+adaptive             936.9 ±381.0       172.8 ±21.3         7245 ±526      0.773 ±0.009
+adaptive-full       1222.0 ±551.8       174.1 ±79.7        8592 ±1225      0.448 ±0.101
+adaptive-int8        815.9 ±400.6       168.0 ±17.9        6695 ±1221      0.785 ±0.010
+
+Paired against offload-lru on the same seeds (negative = faster)
+
+config             Δmean (ms)   Δmean %   ΔP99 (ms)  lower mean
+---------------------------------------------------------------
+gpu-only                273.6     15.9%         934         1/3
+cost-aware              128.5      6.5%         376         1/3
+adaptive               -222.1    -18.6%       -1272         3/3
+adaptive-full            63.0      4.6%          75         0/3
+adaptive-int8          -343.1    -29.3%       -1822         3/3
+
+Stage-2 tier counters (mean over seeds)
+
+config            stored_full   stored_int8       skipped       evicted   loaded_full   loaded_int8allocation_failures     manager_s
+------------------------------------------------------------------------------------------------------------------------------------
+adaptive               1528.0       11294.3           0.0        7564.0         533.3        4467.0           0.0           1.7
+adaptive-full         17859.3           0.0           0.0       15212.3        1604.0           0.0           0.0           1.1
+adaptive-int8             0.0       12493.7           0.0        7198.7           0.0        5526.0           0.0           1.4
+
+===== GPU pool 768 MiB
+Reuse TTFT (ms) and cached share, mean ± std over seeds [0, 1, 2]
+
+config                       mean               P50               P99            cached
+---------------------------------------------------------------------------------------
+gpu-only             268.4 ±150.4        89.9 ±16.3        2291 ±2036      0.632 ±0.065
+offload-lru          272.7 ±148.8        95.5 ±16.4        2331 ±2054      0.635 ±0.055
+adaptive             245.8 ±126.2       132.4 ±38.7        1823 ±1606      0.784 ±0.005
+adaptive-int8        224.7 ±126.7       127.4 ±27.0         1182 ±900      0.803 ±0.005
+
+Paired against offload-lru on the same seeds (negative = faster)
+
+config             Δmean (ms)   Δmean %   ΔP99 (ms)  lower mean
+---------------------------------------------------------------
+gpu-only                 -4.3     -2.7%         -40         3/3
+adaptive                -26.9     -2.2%        -507         2/3
+adaptive-int8           -48.1     -8.4%       -1148         2/3
+
+Stage-2 tier counters (mean over seeds)
+
+config            stored_full   stored_int8       skipped       evicted   loaded_full   loaded_int8allocation_failures     manager_s
+------------------------------------------------------------------------------------------------------------------------------------
+adaptive               1528.0       11189.0           0.0        7428.7          47.7        1459.7           0.0           1.7
+adaptive-int8             0.0       12193.0           0.0        6898.0           0.0        1862.0           0.0           1.4
