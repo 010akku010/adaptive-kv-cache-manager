@@ -94,6 +94,23 @@ class TestCostAware(unittest.TestCase):
         c.released([3, 2, 1])
         self.assertEqual(c.choose(1, {1, 2, 3}, 1.0), [3])
 
+    def test_tail_goes_first_even_when_the_head_has_a_host_copy(self):
+        # Alone, block 1 (host copy) is cheaper to lose than block 2 (none); but dropping 1
+        # would make 2 unreachable, so 1 is priced with 2 behind it and 2 goes first.
+        c = cost_aware({b"h1": "full"})
+        cache(c, [1, 2])
+        c.released([2, 1])
+        self.assertEqual(c.choose(1, {1, 2}, 1.0), [2])
+        self.assertEqual(c.table.stats.dead_victims, 0)
+
+    def test_a_head_is_priced_with_the_blocks_behind_it(self):
+        c = cost_aware({b"h1": "full", b"h2": "full", b"h3": "full"})
+        cache(c, [1, 2])  # a chain of two blocks with host copies
+        c.released([2, 1])
+        c.cached(3, b"h3", 16)  # a lone block like either of them
+        c.released([3])
+        self.assertEqual(c.choose(2, {1, 2, 3}, 1.0), [2, 3])  # the head, with 2 behind it, is kept
+
     def test_blocks_behind_a_dropped_block_are_dead_and_go_first(self):
         clock = ManualClock()
         c = cost_aware(clock=clock)

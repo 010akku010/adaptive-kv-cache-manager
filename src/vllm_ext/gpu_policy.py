@@ -161,7 +161,16 @@ class CostAwareChooser(_Chooser):
 
 
 class _GpuTable(BlockTable):
-    """``BlockTable`` whose eviction cost is reads x the cheapest way back to the GPU."""
+    """
+    ``BlockTable`` whose eviction cost is reads x the cheapest way back to the GPU.
+
+    Dropping a block from the GPU also makes the blocks after it in its chain unreachable
+    (vLLM matches a prefix and stops at the first miss), so a block is priced at its own
+    expected delay plus that of every later block in its chain. The price then never rises
+    from a chain's head to its tail, and the tail goes first, as it must: with per-block
+    prices alone, a head whose host copy makes it cheap to reload went before its own tail
+    and took the whole chain with it.
+    """
 
     reload_ms: Callable[[int], float]
 
@@ -170,6 +179,27 @@ class _GpuTable(BlockTable):
         if entry.dead:
             return 0.0
         return self.engine.expected_reads(entry.block) * self.reload_ms(key)
+
+    def _rescore(self) -> None:
+        now = self.clock.now()
+        if now - self._order_time < self.rescore_interval_s and self._order:
+            return
+        cost = {k: self.eviction_cost_ms(k) for k in self.entries}
+        for chain in self._chains.values():
+            if len(chain) < 2:
+                continue
+            total = 0.0
+            for pos in sorted((p for p in chain if p >= 0), reverse=True):  # tail to head
+                k = chain[pos]
+                if k in cost and not self.entries[k].dead:
+                    total += cost[k]
+                    cost[k] = total
+        scored = sorted(((cost[k], -e.position, k) for k, e in self.entries.items()), key=lambda t: (t[0], t[1]))
+        self._order = [k for _, _, k in scored]
+        self._order_time = now
+        self._cursor = 0
+        self.stats.rescoring_passes += 1
+        self.stats.scored_blocks += len(scored)
 
 
 class FifoChooser(_Chooser):
