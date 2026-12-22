@@ -32,9 +32,9 @@ seeds [0, 1, 2]
 offload-lru    n=3 mean 13008.1  P50 6554.0  P99  44167  cached 0.456
 adaptive       n=3 mean 11068.7  P50 5502.7  P99  37956  cached 0.750
 adaptive-int8  n=3 mean 10575.8  P50 5494.5  P99  37036  cached 0.780
-adaptive      mean  diff  -1939.4 ±2141.3 ns   mean pct  -15.0%  lower on 3/3  pct per seed [-18, -8, -19]
-adaptive      p50   diff  -1051.4 ±2920.3 ns   mean pct  -21.2%  lower on 3/3  pct per seed [-14, -4, -45]
-adaptive      p99   diff  -6211.8 ±3682.7 SIG  mean pct  -14.9%  lower on 3/3  pct per seed [-18, -18, -9]
-adaptive-int8 mean  diff  -2432.3 ±1909.8 SIG  mean pct  -18.8%  lower on 3/3  pct per seed [-21, -13, -22]
-adaptive-int8 p50   diff  -1059.6 ±3321.4 ns   mean pct  -19.8%  lower on 3/3  pct per seed [-7, -4, -49]
-adaptive-int8 p99   diff  -7131.8 ±4380.7 SIG  mean pct  -16.2%  lower on 3/3  pct per seed [-15, -17, -16]
+adaptive      mean  diff  -1939.4 Â±2141.3 ns   mean pct  -15.0%  lower on 3/3  pct per seed [-18, -8, -19]
+adaptive      p50   diff  -1051.4 Â±2920.3 ns   mean pct  -21.2%  lower on 3/3  pct per seed [-14, -4, -45]
+adaptive      p99   diff  -6211.8 Â±3682.7 SIG  mean pct  -14.9%  lower on 3/3  pct per seed [-18, -18, -9]
+adaptive-int8 mean  diff  -2432.3 Â±1909.8 SIG  mean pct  -18.8%  lower on 3/3  pct per seed [-21, -13, -22]
+adaptive-int8 p50   diff  -1059.6 Â±3321.4 ns   mean pct  -19.8%  lower on 3/3  pct per seed [-7, -4, -49]
+adaptive-int8 p99   diff  -7131.8 Â±4380.7 SIG  mean pct  -16.2%  lower on 3/3  pct per seed [-15, -17, -16]

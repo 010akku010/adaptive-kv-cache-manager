@@ -1,0 +1,6 @@
+.git
+data/raw
+docs/report
+**/__pycache__
+*.pyc
+.venv

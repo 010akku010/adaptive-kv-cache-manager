@@ -128,8 +128,8 @@ pools budget the persistent blocks, not the transient working copy.
 
 ## 5. vLLM
 
-Done in December, after steps 1-4, as a plug-in for vLLM 0.34's CPU offloading tier: see
-[`VLLM.md`](VLLM.md). The two concerns this section used to raise were handled as follows.
+Done in December, after steps 1-4, as a plug-in for vLLM 0.34's CPU offloading tier and its GPU prefix
+cache: see [`VLLM.md`](VLLM.md). The two concerns this section used to raise were handled as follows.
 
 1. **Prefix-cache semantics.** vLLM reuses a conversation's blocks only up to the first missing one, so
    the plug-in's eviction is position-aware: dropping a block also costs every block after it, and
@@ -138,8 +138,10 @@ Done in December, after steps 1-4, as a plug-in for vLLM 0.34's CPU offloading t
    `OffloadingConnector` accepts an external `CachePolicy` and an external `OffloadingSpec`. vLLM's
    FlashAttention 2 does not support the T4; vLLM falls back to another attention backend on its own.
 
-vLLM has no hook for per-block actions on GPU-resident blocks, so under vLLM the engine decides only for
-the host tier.
+vLLM has no policy hook for its GPU prefix cache, so the plug-in wraps vLLM's `BlockPool` (stage 3) to
+choose which cached GPU blocks are reused first. Compressing a block that stays on the GPU is the one
+action it cannot take: vLLM's attention kernels read one KV dtype for the whole cache. Measured on the
+T4, our GPU-tier choice beats FIFO and MTDS-style but not vLLM's own LRU ([`VLLM.md`](VLLM.md), section 4b).
 
 ## 6. Pitfalls
 

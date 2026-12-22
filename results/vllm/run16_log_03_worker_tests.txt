@@ -1,0 +1,32 @@
+W1221 19:33:23.066000 69 torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1221 19:33:23.066000 69 torch/_library/opaque_object.py:288] register_opaque_type is deprecated, use register_custom_class instead
+W1221 19:33:23.067000 69 torch/_library/opaque_object.py:211] typ='value' is deprecated, use typ='constant' instead
+test_round_trip_error_is_bounded_by_half_a_step (tests.test_vllm_worker.TestQuantizer.test_round_trip_error_is_bounded_by_half_a_step) ... ok
+test_only_full_or_only_int8 (tests.test_vllm_worker.TestWorker.test_only_full_or_only_int8) ... ok
+test_pointers_for_other_tensors_are_rejected (tests.test_vllm_worker.TestWorker.test_pointers_for_other_tensors_are_rejected) ... ok
+test_round_trip_bf16 (tests.test_vllm_worker.TestWorker.test_round_trip_bf16) ... ok
+test_round_trip_fp16 (tests.test_vllm_worker.TestWorker.test_round_trip_fp16) ... ok
+test_a_block_with_a_host_copy_goes_before_one_without (tests.test_vllm_gpu_policy.TestCostAware.test_a_block_with_a_host_copy_goes_before_one_without) ... ok
+test_a_frequently_reused_block_is_kept (tests.test_vllm_gpu_policy.TestCostAware.test_a_frequently_reused_block_is_kept) ... ok
+test_a_head_is_priced_with_the_blocks_behind_it (tests.test_vllm_gpu_policy.TestCostAware.test_a_head_is_priced_with_the_blocks_behind_it) ... ok
+test_a_hit_revives_a_dead_block (tests.test_vllm_gpu_policy.TestCostAware.test_a_hit_revives_a_dead_block) ... ok
+test_blocks_behind_a_dropped_block_are_dead_and_go_first (tests.test_vllm_gpu_policy.TestCostAware.test_blocks_behind_a_dropped_block_are_dead_and_go_first) ... ok
+test_full_copy_is_cheaper_to_lose_than_int8 (tests.test_vllm_gpu_policy.TestCostAware.test_full_copy_is_cheaper_to_lose_than_int8) ... ok
+test_tail_goes_first_even_when_the_head_has_a_host_copy (tests.test_vllm_gpu_policy.TestCostAware.test_tail_goes_first_even_when_the_head_has_a_host_copy) ... ok
+test_tail_of_a_chain_goes_before_its_head (tests.test_vllm_gpu_policy.TestCostAware.test_tail_of_a_chain_goes_before_its_head) ... ok
+test_earliest_cached_free_block_goes_first (tests.test_vllm_gpu_policy.TestFifo.test_earliest_cached_free_block_goes_first) ... ok
+test_none_when_not_enough_are_free (tests.test_vllm_gpu_policy.TestFifo.test_none_when_not_enough_are_free) ... ok
+test_uncached_blocks_are_forgotten (tests.test_vllm_gpu_policy.TestFifo.test_uncached_blocks_are_forgotten) ... ok
+test_fifo_victims_replace_vllm_lru_order (tests.test_vllm_gpu_policy.TestInstalledInVllm.test_fifo_victims_replace_vllm_lru_order) ... ok
+test_hits_take_blocks_out_of_the_free_queue_as_before (tests.test_vllm_gpu_policy.TestInstalledInVllm.test_hits_take_blocks_out_of_the_free_queue_as_before) ... ok
+test_below_level_one_it_is_plain_lru (tests.test_vllm_gpu_policy.TestMtds.test_below_level_one_it_is_plain_lru) ... ok
+test_low_utilization_blocks_go_first_above_level_two (tests.test_vllm_gpu_policy.TestMtds.test_low_utilization_blocks_go_first_above_level_two) ... ok
+test_then_least_recently_used (tests.test_vllm_gpu_policy.TestMtds.test_then_least_recently_used) ... ok
+test_thresholds_are_static (tests.test_vllm_gpu_policy.TestMtds.test_thresholds_are_static) ... ok
+test_counts_and_fallback (tests.test_vllm_gpu_policy.TestTracker.test_counts_and_fallback) ... ok
+test_make_chooser (tests.test_vllm_gpu_policy.TestTracker.test_make_chooser) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 0.547s
+
+OK

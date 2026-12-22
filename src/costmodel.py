@@ -143,7 +143,10 @@ class CostModel:
 
 @dataclass
 class MsParams:
-    """Exchange-rate knobs of the millisecond engine (mutable: the tuner adjusts reuse_scale)."""
+    """Exchange-rate knobs of the millisecond engine.
+
+    Mutable: the tuner adjusts quality_penalty_ms and cpu_price_multiplier.
+    """
 
     reuse_scale: float = 2.0
     price_multiplier: float = 2.0

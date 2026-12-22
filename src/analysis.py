@@ -172,6 +172,7 @@ def format_report(rows: Sequence[Row]) -> str:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
+    getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")  # ± and Δ, also on a Windows console
     paths = list(argv if argv is not None else sys.argv[1:])
     if not paths:
         raise SystemExit("usage: python -m src.analysis RESULTS.json [RESULTS2.json ...]")

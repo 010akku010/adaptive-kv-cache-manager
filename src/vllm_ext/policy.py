@@ -10,8 +10,11 @@ Loaded by vLLM's ``OffloadingConnector`` with::
     }
 
 ``CostAwarePolicy`` ranks the CPU tier with ``scoring.BlockTable`` (the
-millisecond cost model plus prefix awareness). ``FIFOPolicy`` is the FIFO
-baseline of the proposal; vLLM's built-in ``lru`` and ``arc`` are the others.
+millisecond cost model plus prefix awareness). ``FIFOPolicy`` and
+``MTDSPolicy`` are the proposal's FIFO and MTDS-style baselines; vLLM's
+built-in ``lru`` and ``arc`` are the others. Importing this module in vLLM's
+engine core also installs the GPU-tier policy named by ``KVCM_GPU_POLICY``
+(``gpu_policy.py``), so a baseline can run on both tiers.
 
 The policy runs in vLLM's engine-core process. Settings come from environment
 variables, because vLLM constructs the policy with its capacity only:
@@ -36,7 +39,11 @@ from vllm.v1.kv_offload.base import OffloadKey, ReqContext
 from vllm.v1.kv_offload.cpu.policies.base import CachePolicy, ChunkStatus, order_request_keys
 
 from src.hardware import load_profile
+from src.vllm_ext import gpu_policy
+from src.vllm_ext.gpu_policy import MtdsChooser
 from src.vllm_ext.scoring import BlockTable
+
+gpu_policy.install()  # stage 3, if KVCM_GPU_POLICY is set
 
 _REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -183,6 +190,82 @@ class FIFOPolicy(CachePolicy):
     def clear(self) -> None:
         self.chunks.clear()
         self._evictable.clear()
+
+    def mark_evictable(self, key: OffloadKey) -> None:
+        if key in self.chunks:
+            self._evictable.add(key)
+
+    def mark_non_evictable(self, key: OffloadKey) -> None:
+        self._evictable.discard(key)
+
+
+class _Choosable:
+    """``in``: evictable and not protected."""
+
+    def __init__(self, evictable: set, protected: set):
+        self.evictable, self.protected = evictable, protected
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.evictable and key not in self.protected
+
+
+class MTDSPolicy(CachePolicy):
+    """
+    The base paper's static thresholds on the CPU tier (``gpu_policy.MtdsChooser``): when
+    the tier is fuller than level L1 (L2), blocks read by fewer than U1 (U2) of the requests
+    seen go first, oldest first; then least recently used.
+    """
+
+    def __init__(self, cache_capacity: int) -> None:
+        super().__init__(cache_capacity)
+        self.chunks: dict[OffloadKey, ChunkStatus] = {}
+        self._evictable: set[OffloadKey] = set()
+        self.chooser = MtdsChooser()
+        self.evictions = 0
+        self._stats = _StatsWriter(type(self).__name__)
+
+    def get(self, key: OffloadKey) -> ChunkStatus | None:
+        return self.chunks.get(key)
+
+    def insert(self, key: OffloadKey, chunk: ChunkStatus, req_context: ReqContext) -> None:
+        self.chunks[key] = chunk
+        self.chooser.cached(key, key, None)
+        if chunk.ref_cnt == 0:
+            self._evictable.add(key)
+
+    def remove(self, key: OffloadKey) -> None:
+        self.chunks.pop(key, None)
+        self._evictable.discard(key)
+        self.chooser.uncached(key)
+
+    def on_request_finished(self, key_groups: Sequence[Sequence[OffloadKey]], insertion_only_keys: set[OffloadKey],
+                            reused_keys: set[OffloadKey], req_context: ReqContext) -> None:
+        keys = order_request_keys(key_groups, req_context)
+        self.chooser.hit([k for k in keys if k in reused_keys and k in self.chunks])
+        self.chooser.released([k for k in keys if k in self.chunks])
+        self._stats.maybe_write({"resident": len(self.chunks), "capacity": self.cache_capacity,
+                                 "evictions": self.evictions, "requests": self.chooser.requests})
+
+    def evict(self, n: int, protected: set[OffloadKey]) -> list[tuple[OffloadKey, ChunkStatus]] | None:
+        if n == 0:
+            return []
+        occupancy = len(self.chunks) / max(1, self.cache_capacity)
+        chosen = self.chooser.choose(n, _Choosable(self._evictable, protected), occupancy)
+        if chosen is None:
+            return None
+        out = []
+        for key in chosen:
+            chunk = self.chunks.pop(key)
+            self._evictable.discard(key)
+            self.chooser.uncached(key)
+            out.append((key, chunk))
+        self.evictions += len(out)
+        return out
+
+    def clear(self) -> None:
+        self.chunks.clear()
+        self._evictable.clear()
+        self.chooser.clear()
 
     def mark_evictable(self, key: OffloadKey) -> None:
         if key in self.chunks:

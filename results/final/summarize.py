@@ -36,6 +36,7 @@ def mean(rows, policy, metric):
 
 
 def main():
+    getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")  # ± and Δ, also on a Windows console
     cells = load()
     print(f"cells: {len(cells)}  seeds: {sorted({r['seed'] for rows in cells.values() for r in rows})}")
     for prof in ["assumed", "t4"]:
@@ -55,10 +56,10 @@ def main():
                 f"{mean(cells[(w, regime, prof)], 'Ours-ms+cm+dual', 'reuse_ttft_p99_ms'):18.0f}" for w in present))
             print(f"{'(P99) LRU+offload':24}" + "".join(
                 f"{mean(cells[(w, regime, prof)], 'LRU+offload', 'reuse_ttft_p99_ms'):18.0f}" for w in present))
-            print(f"--- capacity_rps (requests/s of GPU time)")
+            print("--- capacity_rps (requests/s of GPU time)")
             for p in ["LRU+offload", "EVICPRESS-style", "Ladder 1", "Ours-ms+host+cm", "Ours-ms+cm+dual"]:
                 print(f"{p:24}" + "".join(f"{mean(cells[(w, regime, prof)], p, 'capacity_rps'):18.2f}" for w in present))
-            print(f"--- paired difference in mean reuse TTFT, ours - rival (ms, 95% CI); * = significant")
+            print("--- paired difference in mean reuse TTFT, ours - rival (ms, 95% CI); * = significant")
             for a in OURS:
                 for b in RIVALS:
                     line = f"{a[:20]:20} - {b[:15]:15}"

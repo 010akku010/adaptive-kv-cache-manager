@@ -69,6 +69,22 @@ the run again.
 Pacing only slows the simulator down: a live run ends with exactly the numbers of an unpaced run.
 `python -m src.dashboard` writes the same panels to one HTML file for replaying a finished run.
 
+### In Docker
+
+The image holds the simulator, the experiments and the dashboard (CPU only, about 250 MB):
+
+```bash
+docker build -t kv-cache-manager .
+docker run --rm -p 127.0.0.1:8000:8000 kv-cache-manager                        # the live dashboard on http://localhost:8000
+docker run --rm -p 127.0.0.1:8000:8000 kv-cache-manager python -m src.live --host 0.0.0.0 --workload real --speed 2
+docker run --rm kv-cache-manager python -m src.demo --workload zipf  # any other entry point
+```
+
+Pass `--host 0.0.0.0` whenever you override the command with `src.live`, or the page is not reachable
+from outside the container. The dashboard has no login, and anyone who can reach it can stop a run,
+so the commands above publish it on this machine only (`127.0.0.1`). The vLLM plug-in is not in this
+image: it needs a CUDA GPU (section 2b).
+
 ## 2. Run an experiment
 
 ```bash
@@ -95,8 +111,9 @@ A full evaluation (17 policies, 4 workloads, 5 seeds) takes about 10 minutes per
 arriving on the timing of a real BurstGPT request log; each seed replays a different period of that
 log. Its load is set so the active working set is comparable to the `zipf` workload's
 (2.9 GB vs 3.2 GB; see `src/realtrace.py`). Because real contexts grow fast, for most
-policies 11-12.5% of block reads find the GPU full of blocks pinned by running requests and
-are served without being cached (fewer for policies that compress heavily). The data is in
+policies about 12% of block reads (11.8-12.6% in the 5-seed evaluation, default regime) find the GPU
+full of blocks pinned by running requests and are served without being cached (fewer for policies
+that compress heavily). The data is in
 `data/real/` (see its README for sources and licences).
 
 ## 2a. Run on real hardware
@@ -118,7 +135,7 @@ the full procedure.
 ## 2b. Run inside vLLM
 
 With `pip install -e ".[vllm]"` (vLLM 0.34) and a CUDA GPU, the engine runs as a plug-in for vLLM's CPU
-offloading tier:
+offloading tier and its GPU prefix cache:
 
 ```bash
 python -m src.vllm_ext.replay --config adaptive --seed 0 --gpu-pool-mb 512 --cpu-pool-mb 512 \
@@ -126,9 +143,12 @@ python -m src.vllm_ext.replay --config adaptive --seed 0 --gpu-pool-mb 512 --cpu
 python -m src.vllm_ext.summarize results/vllm/run.json
 ```
 
-`--config` picks the host tier: `offload-lru` (vLLM's own), `cost-aware` (our eviction), `adaptive` (our
-eviction and our full-precision/int8 choice), and ablations. [`VLLM.md`](VLLM.md) explains each one, the
-correctness check (`src.vllm_ext.check`) and the measured results.
+`--config` picks the tiers: `offload-lru` (vLLM's own), `cost-aware` (our host-tier eviction), `adaptive`
+(our host-tier eviction and our full-precision/int8 choice), `mtkv-ca` (`adaptive` plus our GPU-tier
+eviction), the baselines `base-fifo` and `base-mtds` (FIFO / MTDS-style on both tiers), and ablations.
+`adaptive` is the recommended setup: on the T4, `mtkv-ca` beat the baselines but not `adaptive`, which
+leaves vLLM's LRU on the GPU. [`VLLM.md`](VLLM.md) explains each one, the correctness check
+(`src.vllm_ext.check`) and the measured results.
 
 ### How to read the results
 
@@ -179,5 +199,6 @@ receives a `PolicyContext` and returns an object with a `relieve()` method.
   real model.
 - The engine does not yet beat a simple static "compress first" baseline on every workload; the
   README lists where it wins and where it loses.
-- Inside vLLM the engine controls only the CPU (host) tier; blocks on the GPU stay under vLLM's own
-  prefix cache ([`VLLM.md`](VLLM.md)).
+- Inside vLLM the engine chooses which blocks each tier drops and how host copies are stored, but it
+  cannot compress a block that stays on the GPU, and its GPU-tier choice was not better than vLLM's
+  own LRU ([`VLLM.md`](VLLM.md)).

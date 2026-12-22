@@ -2,8 +2,8 @@
 === Workload: zipf, regime: default   (mean +/- std over 5 seeds) ===
 POLICY                           TTFT mean(ms)     TTFT P50(ms)     TTFT P99(ms)          GPU hit        Recompute      Compr.reads
 -----------------------------------------------------------------------------------------------------------------------------------
-Ours-ms+host+cm                      10.0 ±0.3       8.85 ±0.38            29 ±1     0.726 ±0.014     0.000 ±0.000     0.456 ±0.062
-Ours-ms+host+cm+knee                  9.6 ±0.4       8.35 ±0.41            29 ±0     0.709 ±0.024     0.000 ±0.000     0.231 ±0.046
-Ours-ms+host+cm+knee+regret           9.6 ±0.4       8.39 ±0.43            29 ±1     0.716 ±0.027     0.000 ±0.000     0.268 ±0.050
+Ours-ms+host+cm                      10.0 Â±0.3       8.85 Â±0.38            29 Â±1     0.726 Â±0.014     0.000 Â±0.000     0.456 Â±0.062
+Ours-ms+host+cm+knee                  9.6 Â±0.4       8.35 Â±0.41            29 Â±0     0.709 Â±0.024     0.000 Â±0.000     0.231 Â±0.046
+Ours-ms+host+cm+knee+regret           9.6 Â±0.4       8.39 Â±0.43            29 Â±1     0.716 Â±0.027     0.000 Â±0.000     0.268 Â±0.050
 
 TTFT is for requests that reuse an existing conversation, after warm-up. 'Compr.reads' is the share of block reads served from lossy compressed data. Simulated on a modelled T4-class GPU; speeds are assumed, not measured.

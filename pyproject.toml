@@ -29,8 +29,12 @@ kv-analysis = "src.analysis:main"
 kv-plots = "src.plots:main"
 kv-live = "src.live:main"
 
+# vLLM loads this in each of its processes; it acts only when KVCM_GPU_POLICY is set (src/vllm_ext/gpu_policy.py).
+[project.entry-points."vllm.general_plugins"]
+kvcm_gpu_policy = "src.vllm_ext.gpu_policy:register"
+
 [tool.setuptools]
-packages = ["src", "src.gpu"]
+packages = ["src", "src.gpu", "src.vllm_ext"]
 
 [tool.ruff]
 line-length = 120

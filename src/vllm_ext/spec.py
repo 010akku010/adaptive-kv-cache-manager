@@ -61,9 +61,11 @@ from vllm.v1.metrics.cache_hit_source import CacheHitSource
 from src.costmodel import MsParams
 from src.experiment import HOST_PRICE_KNEE, HOST_PRICE_MULTIPLIER
 from src.hardware import load_profile
+from src.vllm_ext import gpu_policy
 from src.vllm_ext.tier import OffloadTier, PageFormat, Plan
 
 logger = init_logger(__name__)
+gpu_policy.install()  # stage 3, if KVCM_GPU_POLICY is set (this module is imported in vLLM's engine core)
 
 _REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 _DTYPES = {"float16": torch.float16, "half": torch.float16, "bfloat16": torch.bfloat16}
@@ -103,6 +105,9 @@ class AdaptiveManager(OffloadingManager):
         self.tier = tier
         self.events: list[OffloadingEvent] | None = [] if enable_events else None
         self._stats_path = os.environ.get("KVCM_STATS")
+        # The GPU policy (stage 3) prices a GPU block by how it would come back: a GPU block's
+        # hash and its offload key are the same bytes (hash + group id) with one group.
+        gpu_policy.register_host_lookup(tier.held_as)
 
     def _chain(self, req_context: ReqContext) -> int:
         state = req_context.get_state(_Chain)

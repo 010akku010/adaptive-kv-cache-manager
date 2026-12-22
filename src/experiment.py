@@ -40,6 +40,7 @@ import argparse
 import json
 import multiprocessing
 import statistics
+import sys
 from collections import defaultdict
 from dataclasses import replace
 from typing import Dict, List, Optional, Sequence, Tuple, Union
@@ -288,6 +289,7 @@ def results_to_json(results: Sequence[SimResult], regime: str = "") -> str:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
+    getattr(sys.stdout, "reconfigure", lambda **_: None)(encoding="utf-8")  # ± and Δ, also on a Windows console
     parser = argparse.ArgumentParser(description="Compare KV-cache policies in the event-driven simulator.")
     parser.add_argument("--workloads", default="all",
                         help=f"comma list from {sorted(ALL_WORKLOADS)}, or 'all' (= the synthetic ones)")

@@ -17,7 +17,13 @@ includes vLLM's queueing and batching. One configuration per process:
 Configurations (``CONFIGS``): ``gpu-only`` (vLLM's prefix cache, no offload),
 ``offload-lru``, ``offload-arc`` (vLLM's built-in policies), ``offload-fifo``
 and ``cost-aware`` (ours, ``policy.py``), ``adaptive`` and its variants (our host
-tier, ``spec.py``). See docs/VLLM.md.
+tier, ``spec.py``). ``GPU_POLICY`` adds a GPU-tier policy (``gpu_policy.py``):
+``base-fifo`` and ``base-mtds`` are the proposal's baselines on both tiers,
+``mtkv-ca`` is our engine on both tiers. See docs/VLLM.md.
+
+Besides TTFT the summary reports end-to-end latency, output throughput
+(generated tokens per second of wall time) and, when NVML is available, the
+mean GPU utilization sampled every 0.5 s.
 """
 
 from __future__ import annotations
@@ -56,6 +62,20 @@ CONFIGS: Dict[str, Optional[Dict[str, Any]]] = {
                      "host_price_knee": 0.25},
     # LRU offloading that also logs the KV layout the worker receives (probe.py)
     "probe-layout": {"spec_name": "LayoutProbeSpec", "spec_module_path": "src.vllm_ext.probe"},
+    # Both tiers (stage 3 adds the GPU tier, see GPU_POLICY): the proposal's baselines and ours.
+    "base-fifo": {"eviction_policy": "FIFOPolicy", "cache_policy_module_path": POLICY_MODULE},
+    "base-mtds": {"eviction_policy": "MTDSPolicy", "cache_policy_module_path": POLICY_MODULE},
+    "mtkv-ca": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "adaptive"},
+    # Full precision only, for the exactness check of the GPU policy.
+    "mtkv-ca-full": {"spec_name": "AdaptiveOffloadingSpec", "spec_module_path": SPEC_MODULE, "tier_mode": "full"},
+}
+
+# name -> GPU-tier policy (gpu_policy.POLICIES); every other configuration keeps vLLM's LRU on the GPU.
+GPU_POLICY: Dict[str, str] = {
+    "base-fifo": "fifo",
+    "base-mtds": "mtds",
+    "mtkv-ca": "cost-aware",
+    "mtkv-ca-full": "cost-aware",
 }
 
 
@@ -81,6 +101,8 @@ class RequestRecord:
     cached_tokens: Optional[int]
     is_reuse: bool
     skipped: bool = False
+    output_tokens: int = 0
+    e2e_ms: float = float("nan")  # submission to the last token
 
 
 @dataclass
@@ -90,7 +112,9 @@ class RunResult:
     setup: Dict[str, Any]
     records: List[RequestRecord] = field(default_factory=list)
     policy_stats: Optional[Dict[str, Any]] = None
+    gpu_policy_stats: Optional[Dict[str, Any]] = None
     wall_s: float = 0.0
+    gpu_util: List[float] = field(default_factory=list)  # NVML samples, percent
 
     def summary(self) -> Dict[str, Any]:
         kept = [r for r in self.records if not r.skipped and r.arrival_s >= self.setup["warmup_s"]]
@@ -99,6 +123,8 @@ class RunResult:
             return {"n": 0}
         q = sorted(reuse)
         cached = [r.cached_tokens / r.prompt_tokens for r in kept if r.is_reuse and r.cached_tokens is not None]
+        done = [r for r in self.records if not r.skipped]
+        e2e = [r.e2e_ms for r in kept if r.e2e_ms == r.e2e_ms]
         return {
             "n": len(reuse),
             "reuse_ttft_mean_ms": statistics.fmean(reuse),
@@ -106,6 +132,9 @@ class RunResult:
             "reuse_ttft_p99_ms": q[min(len(q) - 1, int(0.99 * len(q)))],
             "cached_share": statistics.fmean(cached) if cached else None,
             "skipped": sum(r.skipped for r in self.records),
+            "e2e_mean_ms": statistics.fmean(e2e) if e2e else None,
+            "throughput_tok_s": sum(r.output_tokens for r in done) / self.wall_s if self.wall_s > 0 else None,
+            "gpu_util_mean": statistics.fmean(self.gpu_util) if self.gpu_util else None,
         }
 
 
@@ -132,6 +161,8 @@ def engine_kwargs(config: str, setup: Setup, num_gpu_blocks: Optional[int] = Non
         per_block = (setup.kv_bytes_per_token or kv_bytes_per_token(setup.model)) * setup.block_tokens
         num_gpu_blocks = int(setup.gpu_pool_mb * 2**20 // per_block)
     extra = CONFIGS[config]
+    # Read by gpu_policy.install() in vLLM's engine core, which inherits this process's environment.
+    os.environ["KVCM_GPU_POLICY"] = GPU_POLICY.get(config, "lru")
     transfer = None
     if extra is not None and extra.get("spec_module_path") == SPEC_MODULE:
         extra = {**extra, "head_dim": model_head_dim(setup.model)}
@@ -201,32 +232,56 @@ async def run(config: str, seed: int, setup: Setup, max_requests: Optional[int] 
             final = out
         if final is None or ttft is None:
             raise RuntimeError(f"request {req.request_id}: vLLM returned no tokens")
+        e2e = (time.perf_counter() - start) * 1000.0
         reply = list(final.outputs[0].token_ids)
         history[req.context_id] = tokens + reply
         result.records.append(RequestRecord(req.request_id, req.context_id, req.time_s, len(tokens), ttft,
-                                            getattr(final, "num_cached_tokens", None), is_reuse))
+                                            getattr(final, "num_cached_tokens", None), is_reuse,
+                                            output_tokens=len(reply), e2e_ms=e2e))
 
-    t0 = time.perf_counter()
-    for req in requests:
-        if req.context_id not in last_reply:
-            n_prompt = (trace.initial_blocks[req.context_id] + req.new_blocks) * bt
-        else:
-            n_prompt = max(1, req.new_blocks * bt - last_reply[req.context_id])
-        last_reply[req.context_id] = req.output_tokens
-        prompt_new = [rng.randrange(1000, 100000) for _ in range(n_prompt)]
-        delay = req.time_s - (time.perf_counter() - t0)
-        if delay > 0:
-            await asyncio.sleep(delay)
-        pending[req.context_id] = asyncio.create_task(one(req, prompt_new, pending.get(req.context_id)))
-    await asyncio.gather(*pending.values())
-    result.wall_s = time.perf_counter() - t0
-    stats_path = os.environ.get("KVCM_STATS")
-    if stats_path and os.path.exists(stats_path):
-        with open(stats_path) as fh:
-            result.policy_stats = json.load(fh)
-    engine.shutdown()
+    sampler = asyncio.create_task(_sample_gpu(result.gpu_util))
+    try:
+        t0 = time.perf_counter()
+        for req in requests:
+            if req.context_id not in last_reply:
+                n_prompt = (trace.initial_blocks[req.context_id] + req.new_blocks) * bt
+            else:
+                n_prompt = max(1, req.new_blocks * bt - last_reply[req.context_id])
+            last_reply[req.context_id] = req.output_tokens
+            prompt_new = [rng.randrange(1000, 100000) for _ in range(n_prompt)]
+            delay = req.time_s - (time.perf_counter() - t0)
+            if delay > 0:
+                await asyncio.sleep(delay)
+            pending[req.context_id] = asyncio.create_task(one(req, prompt_new, pending.get(req.context_id)))
+        await asyncio.gather(*pending.values())
+        result.wall_s = time.perf_counter() - t0
+        stats_path = os.environ.get("KVCM_STATS")
+        if stats_path and os.path.exists(stats_path):
+            with open(stats_path) as fh:
+                result.policy_stats = json.load(fh)
+        gpu_stats = os.environ.get("KVCM_GPU_STATS")
+        if gpu_stats and os.path.exists(gpu_stats):
+            with open(gpu_stats) as fh:
+                result.gpu_policy_stats = json.load(fh)
+    finally:  # also when a request fails, so a caller that retries gets a clean process
+        sampler.cancel()
+        engine.shutdown()
     result.records.sort(key=lambda r: r.request_id)
     return result
+
+
+async def _sample_gpu(out: List[float], period_s: float = 0.5) -> None:
+    """Append GPU utilization (percent, NVML) every ``period_s`` until cancelled; nothing without NVML."""
+    try:
+        import pynvml
+
+        pynvml.nvmlInit()
+        handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+    except Exception:
+        return
+    while True:
+        out.append(float(pynvml.nvmlDeviceGetUtilizationRates(handle).gpu))
+        await asyncio.sleep(period_s)
 
 
 def main(argv=None) -> None:
@@ -248,7 +303,7 @@ def main(argv=None) -> None:
         with open(args.out) as fh:
             rows = json.load(fh)
     rows.append({"config": res.config, "seed": res.seed, "setup": res.setup, "summary": res.summary(),
-                 "policy_stats": res.policy_stats, "wall_s": res.wall_s,
+                 "policy_stats": res.policy_stats, "gpu_policy_stats": res.gpu_policy_stats, "wall_s": res.wall_s,
                  "records": [r.__dict__ for r in res.records]})
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w") as fh:
