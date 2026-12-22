@@ -75,13 +75,15 @@ The image holds the simulator, the experiments and the dashboard (CPU only, abou
 
 ```bash
 docker build -t kv-cache-manager .
-docker run --rm -p 8000:8000 kv-cache-manager                        # the live dashboard on http://localhost:8000
-docker run --rm -p 8000:8000 kv-cache-manager python -m src.live --host 0.0.0.0 --workload real --speed 2
+docker run --rm -p 127.0.0.1:8000:8000 kv-cache-manager                        # the live dashboard on http://localhost:8000
+docker run --rm -p 127.0.0.1:8000:8000 kv-cache-manager python -m src.live --host 0.0.0.0 --workload real --speed 2
 docker run --rm kv-cache-manager python -m src.demo --workload zipf  # any other entry point
 ```
 
 Pass `--host 0.0.0.0` whenever you override the command with `src.live`, or the page is not reachable
-from outside the container. The vLLM plug-in is not in this image: it needs a CUDA GPU (section 2b).
+from outside the container. The dashboard has no login, and anyone who can reach it can stop a run,
+so the commands above publish it on this machine only (`127.0.0.1`). The vLLM plug-in is not in this
+image: it needs a CUDA GPU (section 2b).
 
 ## 2. Run an experiment
 

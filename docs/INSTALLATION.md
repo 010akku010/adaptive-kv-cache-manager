@@ -108,7 +108,7 @@ The image holds the simulator, the experiments and the live dashboard (CPU only)
 
 ```bash
 docker build -t kv-cache-manager .
-docker run --rm -p 8000:8000 kv-cache-manager      # the live dashboard on http://localhost:8000
+docker run --rm -p 127.0.0.1:8000:8000 kv-cache-manager      # the live dashboard on http://localhost:8000
 ```
 
 More commands are in [`USER_MANUAL.md`](USER_MANUAL.md).

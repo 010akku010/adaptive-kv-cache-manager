@@ -200,7 +200,8 @@ def main() -> int:
         "them. All three were run on the Kaggle T4: `test_gpu` 19/19 passed (`results/gpu/run4_log_03_gpu_tests.txt`), "
         "`test_vllm_worker` 5/5 passed (`results/vllm/run8_log_03_worker_tests.txt`, and again before every later "
         "vLLM run), and `test_vllm_worker` with `test_vllm_gpu_policy` 24/24 passed at `21c4c81`, none skipped "
-        "(`results/vllm/run16_log_03_worker_tests.txt`).",
+        "(`results/vllm/run16_log_03_worker_tests.txt`); `test_vllm_gpu_policy` again with vLLM installed at `28ef092`, "
+        "21/21, none skipped (`results/vllm/cpu_28ef092_gpu_policy_tests.txt`).",
         "- Full-size models are exercised by the GPU runs (`results/gpu/`, `results/vllm/`), not by unit tests. The "
         "vLLM plug-in's end-to-end correctness check is `src/vllm_ext/check.py` (`results/vllm/check_report.txt`; with the GPU-tier policies, `check13_report.txt` and `check17_report.txt`).",
         "- Wall-clock budgets are generous so they do not fail on slow CI machines; they are not benchmarks.",
