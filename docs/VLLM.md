@@ -20,7 +20,9 @@ vLLM lets two parts of that tier be replaced, and we replace both:
 **Position-aware eviction (both stages).** A prefix cache recomputes every block after the first missing
 one. Dropping block *i* of a conversation therefore also costs every later block. `scoring.BlockTable`
 tracks each block's position in its conversation. Blocks whose predecessor is already gone ("dead") are
-dropped first, and dropping a block marks its successors dead.
+dropped first, and dropping a block marks its successors dead. On the GPU tier a block is also priced
+with every later block of its chain, since dropping it makes them unreachable; otherwise a head with a
+cheap host copy would go before its own tail (runs 13-14, fixed in `21c4c81`).
 
 **int8 on the GPU (stage 2).** `Int8Worker` quantizes a block on the GPU before copying it to the host:
 symmetric absmax, one fp16 scale per head vector of 64 values. One int8 page (4096 values + 64 scales
@@ -55,10 +57,13 @@ chosen), MIGRATE (a full-precision host copy), COMPRESS_MIGRATE (an int8 host co
   either: vLLM frees GPU blocks only when it needs them.
 - One GPU, one KV-cache group, one GPU block per offloaded chunk, fp16 or bf16 KV
   (`AdaptiveOffloadingSpec` checks these and refuses other setups).
-- Measured on one GPU type (T4) and two models (Qwen2.5-0.5B and Qwen2.5-1.5B).
+- Measured on one GPU type (T4) and two models (Qwen2.5-0.5B and Qwen2.5-1.5B); the GPU tier (stage 3)
+  only with Qwen2.5-0.5B and 512 MiB pools.
 
-So inside vLLM the engine makes the eviction and placement decisions on both tiers. In-place GPU
-compression is the one action it cannot take there.
+So inside vLLM the engine can make the eviction and placement decisions on both tiers. In-place GPU
+compression is the one action it cannot take there. **Measured, though, our GPU-tier choice is not better
+than vLLM's own LRU** (section 4b): the recommended setup is our host tier (`adaptive`) with vLLM's LRU on
+the GPU.
 
 ## 2. How to run it
 
@@ -137,7 +142,7 @@ the median by 26-38 %. 1 GB (run 5): offloading itself barely matters (cached sh
 seed 0, 0.777 and 0.770 on seed 1). 256 MiB (run 8): the server is saturated (mean TTFT 17-25 s), so that
 run measures queueing.
 
-**Knee sweep and Qwen2.5-1.5B** (runs 11 and 12): see section 4.
+**Knee sweep and Qwen2.5-1.5B** (runs 11 and 12): see section 4. **The GPU tier** (runs 13-16): section 4b.
 
 ## 4. Knee sweep and Qwen2.5-1.5B
 
@@ -168,6 +173,50 @@ effect of the knee. The default stays at 0.5.
   P99, both significant. Knee 0: like knee 0.5. Offloading itself matters here: without it (`gpu-only`),
   mean TTFT is 23 % higher than with LRU offloading.
 
+## 4b. The GPU tier (stage 3)
+
+Runs 13-16: Qwen2.5-0.5B, 512 MiB GPU and host pools, 200 s replay, five configurations per seed in one
+Kaggle session. `mtkv-ca` is our engine on both tiers; `adaptive` is our host tier with vLLM's LRU on the
+GPU; `base-fifo` and `base-mtds` are the proposal's baselines on both tiers. Mean reuse TTFT
+(`summary_run13_14_stage3.txt`, `summary_run15_16_stage3.txt`):
+
+| Config | Seeds 0-9, before the fix (ms) | Seeds 10-19, after the fix (ms) |
+|---|---|---|
+| vLLM LRU offloading (`offload-lru`) | 1038 | 1955 |
+| FIFO on both tiers (`base-fifo`) | 1616 | 2602 |
+| MTDS-style on both tiers (`base-mtds`) | 1425 | 2446 |
+| ours on the host, LRU on the GPU (`adaptive`) | **877** | **1858** |
+| ours on both tiers (`mtkv-ca`) | 998 | 1998 |
+
+Paired changes of `mtkv-ca` (mean of per-seed changes; significant = the 95 % interval of the paired
+difference excludes zero):
+
+| Against | Seeds 0-9 | Seeds 10-19 |
+|---|---|---|
+| `base-fifo` | mean −39 %, P99 −39 %, 10/10 seeds, both significant | mean −24 %, 9/10 seeds, not significant; end-to-end latency −8 %, significant |
+| `base-mtds` | mean −34 %, P99 −32 %, 10/10 seeds, both significant | mean −21 %, 9/10 seeds, not significant |
+| `offload-lru` | mean −8 %, P99 −17 %, not significant | mean +4 %, P99 −12 %, not significant |
+| `adaptive` | mean **+14 %**, 0/10 seeds faster, significant | mean +11 %, 1/10 seeds faster, not significant; P50 +24 %, 0/10 seeds faster |
+
+- **Correct.** With every configuration (including `mtkv-ca-full`, `base-fifo`, `base-mtds`), all 8 check
+  conversations give the replies of vLLM's own offloading (`check13_report.txt`, `check17_report.txt`);
+  the GPU policy only reorders which free cached blocks are reused. Its tests pass on the T4, including
+  two that install it into vLLM's `BlockPool` (`run13_log_03_worker_tests.txt`, ..., `run16_...`).
+- **Against the proposal's baselines** our engine on both tiers is faster on 19 of 20 seeds; significant
+  on seeds 0-9. Seeds 10-19 carry heavier load (mean TTFT about 2 s) and wider intervals.
+- **Against vLLM's LRU on the GPU it is not better.** The same host tier with vLLM's LRU on the GPU
+  (`adaptive`) was faster on 19 of 20 seeds. Both use the cache equally (cached share 0.76-0.78), so the
+  difference is *where* reused blocks come from: our choice drops GPU blocks that have a host copy first
+  (96-98 % of its victims), so more reuses wait for a load from the host.
+- **What was fixed in between.** In runs 13-14, 80 % of our GPU victims were dead blocks: a chain's head,
+  cheap to reload from its host copy, went before its own tail. `21c4c81` prices a block with the chain
+  behind it. Dead victims fell to 71 % (runs 15-16), and the gap to `adaptive` did not close.
+- **Likely cause (not measured directly).** The cost model prices a host load at its PCIe and
+  dequantization time, calibrated on our own engine. In vLLM a request whose blocks must be loaded also
+  waits for the connector and extra scheduler steps, so a GPU hit is worth more than the model says.
+  The victim choice also runs in vLLM's scheduler: 0.31-0.43 ms per allocation, 2.4-3.2 s per 200 s run
+  (FIFO / MTDS-style: about 0.2 ms, 1.3-1.4 s).
+
 ## 5. History
 
 | Run | Commit | What it showed |
@@ -179,3 +228,5 @@ effect of the knee. The default stays at 0.5.
 | 10 | `1f6b294` | 5 more seeds at 512 MiB |
 | 11 | `498a313` | knee sweep: a lower knee does not help; the default (0.5) is within noise of int8 |
 | 12 | `498a313` | Qwen2.5-1.5B: correct (full exact, int8 8/8); faster than LRU on every seed, in a saturated setup |
+| 13-14 | `252d9ba` | stage 3, 10 seeds: correct (all configs 8/8 identical); ours on both tiers beat FIFO and MTDS-style on both tiers, but was slower than ours on the host with vLLM's LRU on the GPU (80 % of its GPU victims were dead blocks; fixed in `21c4c81`) |
+| 15-16 | `21c4c81` | stage 3 after the fix, new seeds 10-19: correct; still faster than FIFO / MTDS-style on 9/10 seeds, still not faster than vLLM's LRU on the GPU (section 4b) |

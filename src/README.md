@@ -4,7 +4,7 @@ Implementation status: foundation hardening (Step 1), the event-driven simulator
 (Step 2), the millisecond cost model plus Adaptive Weight Tuner (Step 3) and the
 replay of real traces are complete and evaluated on held-out seeds. The real-hardware
 package (`src/gpu/`) is tested on CPU and has been run on a Kaggle T4 (`results/gpu/`). The engine also runs
-inside vLLM 0.34 as a plug-in for its CPU offloading tier (`src/vllm_ext/`, `docs/VLLM.md`).
+inside vLLM 0.34 as a plug-in for its CPU offloading tier and its GPU prefix cache (`src/vllm_ext/`, `docs/VLLM.md`).
 
 ## Modules in this package
 
@@ -39,7 +39,7 @@ inside vLLM 0.34 as a plug-in for its CPU offloading tier (`src/vllm_ext/`, `doc
 | Real-model serving engine with a tiered KV cache (measured TTFT) | `gpu/engine.py` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
 | Hardware calibration (replaces the assumed numbers) | `gpu/calibrate.py`, `hardware.load_profile` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
 | Accuracy cost of compressed KV (perplexity, top-1, KL) | `gpu/quality.py` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
-| vLLM integration: our eviction (stage 1) and our full/int8 host tier (stage 2) inside vLLM 0.34 | `vllm_ext/` | ✅ Implemented + tested; run on a Kaggle T4 (`results/vllm/`, `docs/VLLM.md`). Covers vLLM's host tier only |
+| vLLM integration: our eviction (stage 1), our full/int8 host tier (stage 2) and our GPU prefix-cache eviction (stage 3) inside vLLM 0.34 | `vllm_ext/` | ✅ Implemented + tested; run on a Kaggle T4 (`results/vllm/`, `docs/VLLM.md`). On the GPU tier it beats FIFO / MTDS-style but not vLLM's own LRU |
 
 ## How the pieces fit together
 

@@ -197,11 +197,12 @@ def main() -> int:
         "- The simulator has no model of compression error. `src/gpu/quality.py` measures it, and is tested on "
         "CPU with a tiny local model only.",
         "- Tests that need PyTorch (`test_gpu`), CUDA (`test_vllm_worker`) or vLLM (two in `test_vllm_gpu_policy`) are skipped on a machine without "
-        "them. Both suites were run on the Kaggle T4: `test_gpu` 19/19 passed (`results/gpu/run4_log_03_gpu_tests.txt`), "
+        "them. All three were run on the Kaggle T4: `test_gpu` 19/19 passed (`results/gpu/run4_log_03_gpu_tests.txt`), "
         "`test_vllm_worker` 5/5 passed (`results/vllm/run8_log_03_worker_tests.txt`, and again before every later "
-        "vLLM run).",
+        "vLLM run), and `test_vllm_worker` with `test_vllm_gpu_policy` 24/24 passed, none skipped "
+        "(`results/vllm/run16_log_03_worker_tests.txt`).",
         "- Full-size models are exercised by the GPU runs (`results/gpu/`, `results/vllm/`), not by unit tests. The "
-        "vLLM plug-in's end-to-end correctness check is `src/vllm_ext/check.py` (`results/vllm/check_report.txt`).",
+        "vLLM plug-in's end-to-end correctness check is `src/vllm_ext/check.py` (`results/vllm/check_report.txt`; with the GPU-tier policies, `check13_report.txt` and `check17_report.txt`).",
         "- Wall-clock budgets are generous so they do not fail on slow CI machines; they are not benchmarks.",
         "",
     ]

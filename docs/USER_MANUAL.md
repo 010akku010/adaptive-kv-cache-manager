@@ -133,7 +133,7 @@ the full procedure.
 ## 2b. Run inside vLLM
 
 With `pip install -e ".[vllm]"` (vLLM 0.34) and a CUDA GPU, the engine runs as a plug-in for vLLM's CPU
-offloading tier:
+offloading tier and its GPU prefix cache:
 
 ```bash
 python -m src.vllm_ext.replay --config adaptive --seed 0 --gpu-pool-mb 512 --cpu-pool-mb 512 \
@@ -141,9 +141,12 @@ python -m src.vllm_ext.replay --config adaptive --seed 0 --gpu-pool-mb 512 --cpu
 python -m src.vllm_ext.summarize results/vllm/run.json
 ```
 
-`--config` picks the host tier: `offload-lru` (vLLM's own), `cost-aware` (our eviction), `adaptive` (our
-eviction and our full-precision/int8 choice), and ablations. [`VLLM.md`](VLLM.md) explains each one, the
-correctness check (`src.vllm_ext.check`) and the measured results.
+`--config` picks the tiers: `offload-lru` (vLLM's own), `cost-aware` (our host-tier eviction), `adaptive`
+(our host-tier eviction and our full-precision/int8 choice), `mtkv-ca` (`adaptive` plus our GPU-tier
+eviction), the baselines `base-fifo` and `base-mtds` (FIFO / MTDS-style on both tiers), and ablations.
+`adaptive` is the recommended setup: on the T4, `mtkv-ca` beat the baselines but not `adaptive`, which
+leaves vLLM's LRU on the GPU. [`VLLM.md`](VLLM.md) explains each one, the correctness check
+(`src.vllm_ext.check`) and the measured results.
 
 ### How to read the results
 
@@ -194,5 +197,6 @@ receives a `PolicyContext` and returns an object with a `relieve()` method.
   real model.
 - The engine does not yet beat a simple static "compress first" baseline on every workload; the
   README lists where it wins and where it loses.
-- Inside vLLM the engine controls only the CPU (host) tier; blocks on the GPU stay under vLLM's own
-  prefix cache ([`VLLM.md`](VLLM.md)).
+- Inside vLLM the engine chooses which blocks each tier drops and how host copies are stored, but it
+  cannot compress a block that stays on the GPU, and its GPU-tier choice was not better than vLLM's
+  own LRU ([`VLLM.md`](VLLM.md)).

@@ -20,7 +20,7 @@ pressure.
 python -m pip install -e ".[dev]"          # Python 3.10+; the core needs no packages
 kv-demo                                    # terminal demo: baseline vs adaptive engine, side by side
 open docs/demo/index.html                  # the same as an interactive page in the browser
-python -m unittest discover -s tests       # 395 tests, 3-11 min depending on the machine (those needing torch, vLLM or CUDA are skipped without them)
+python -m unittest discover -s tests       # 397 tests, 2-11 min depending on the machine (those needing torch, vLLM or CUDA are skipped without them)
 python -m src.experiment --seeds 3         # event-driven experiment, all synthetic workloads
 python -m src.experiment --workloads real --seeds 3     # replay of real traces (ShareGPT + BurstGPT)
 python -m src.analysis results/full_host_starved.json   # paired statistics on saved results
@@ -86,9 +86,10 @@ evaluation, demo, packaging and CI, Phase II added:
 - **Final evaluation:** 10 held-out seeds, both host regimes, and both the assumed and the measured
   T4 hardware (`results/final/`).
 
-- **vLLM 0.34 plug-in** (`src/vllm_ext/`, [`docs/VLLM.md`](docs/VLLM.md)): the engine runs vLLM's CPU
-  offloading tier without modifying vLLM, choosing which host blocks to drop (position-aware) and whether
-  each offloaded block is kept at full precision or as int8 (quantized on the GPU):
+- **vLLM 0.34 plug-in** (`src/vllm_ext/`, [`docs/VLLM.md`](docs/VLLM.md)): without modifying vLLM, the
+  engine runs vLLM's CPU offloading tier, choosing which host blocks to drop (position-aware) and whether
+  each offloaded block is kept at full precision or as int8 (quantized on the GPU), and can also choose
+  which GPU prefix-cache blocks vLLM reuses:
   - full-precision blocks come back exactly (replies identical to vLLM's own offloading, Qwen2.5-0.5B
     and -1.5B);
   - with 512 MiB GPU and host pools (Qwen2.5-0.5B, 8 seeds), int8 on the host tier lowers mean TTFT by
@@ -97,4 +98,8 @@ evaluation, demo, packaging and CI, Phase II added:
     on its own. Lowering the knee did not help;
   - with Qwen2.5-1.5B (3 seeds, heavily loaded), the engine is 15 % faster than LRU offloading in mean
     and P99 on every seed (significant for P99, not for the mean);
-  - blocks on the GPU stay under vLLM's own LRU: vLLM has no hook for per-block GPU actions.
+  - on the GPU tier (20 seeds, Qwen2.5-0.5B), our engine on both tiers is faster than the proposal's
+    FIFO and MTDS-style baselines on 19 of 20 seeds (−39 % and −34 % mean TTFT on seeds 0-9,
+    significant), but **not better than vLLM's own LRU on the GPU**: our host tier with vLLM's LRU there
+    was faster on 19 of 20 seeds, so that is the recommended setup. A block cannot be compressed in place
+    on the GPU: vLLM's attention reads one KV dtype.

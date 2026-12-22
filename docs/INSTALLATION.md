@@ -26,7 +26,7 @@ If you only want to run things and not develop, `python -m pip install -e .` is 
 ## Check that it works
 
 ```bash
-python -m unittest discover -s tests       # 3-11 minutes depending on the machine; every test should pass or be skipped
+python -m unittest discover -s tests       # 2-11 minutes depending on the machine; every test should pass or be skipped
 kv-demo --duration 60 --speed 0            # prints a side-by-side replay and a result table
 ```
 
