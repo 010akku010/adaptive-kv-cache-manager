@@ -216,6 +216,9 @@ difference excludes zero):
   waits for the connector and extra scheduler steps, so a GPU hit is worth more than the model says.
   The victim choice also runs in vLLM's scheduler: 0.31-0.43 ms per allocation, 2.4-3.2 s per 200 s run
   (FIFO / MTDS-style: about 0.2 ms, 1.3-1.4 s).
+- **A modelling limit.** `BlockTable` keeps each block in one chain, the request that released it last.
+  When several conversations share a cached prefix, dropping that prefix does not price or mark dead the
+  other conversations' later blocks. Tracking prefixes as a tree would fix this; it is not done.
 
 ## 5. History
 

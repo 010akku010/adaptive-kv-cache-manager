@@ -240,30 +240,32 @@ async def run(config: str, seed: int, setup: Setup, max_requests: Optional[int] 
                                             output_tokens=len(reply), e2e_ms=e2e))
 
     sampler = asyncio.create_task(_sample_gpu(result.gpu_util))
-    t0 = time.perf_counter()
-    for req in requests:
-        if req.context_id not in last_reply:
-            n_prompt = (trace.initial_blocks[req.context_id] + req.new_blocks) * bt
-        else:
-            n_prompt = max(1, req.new_blocks * bt - last_reply[req.context_id])
-        last_reply[req.context_id] = req.output_tokens
-        prompt_new = [rng.randrange(1000, 100000) for _ in range(n_prompt)]
-        delay = req.time_s - (time.perf_counter() - t0)
-        if delay > 0:
-            await asyncio.sleep(delay)
-        pending[req.context_id] = asyncio.create_task(one(req, prompt_new, pending.get(req.context_id)))
-    await asyncio.gather(*pending.values())
-    result.wall_s = time.perf_counter() - t0
-    sampler.cancel()
-    stats_path = os.environ.get("KVCM_STATS")
-    if stats_path and os.path.exists(stats_path):
-        with open(stats_path) as fh:
-            result.policy_stats = json.load(fh)
-    gpu_stats = os.environ.get("KVCM_GPU_STATS")
-    if gpu_stats and os.path.exists(gpu_stats):
-        with open(gpu_stats) as fh:
-            result.gpu_policy_stats = json.load(fh)
-    engine.shutdown()
+    try:
+        t0 = time.perf_counter()
+        for req in requests:
+            if req.context_id not in last_reply:
+                n_prompt = (trace.initial_blocks[req.context_id] + req.new_blocks) * bt
+            else:
+                n_prompt = max(1, req.new_blocks * bt - last_reply[req.context_id])
+            last_reply[req.context_id] = req.output_tokens
+            prompt_new = [rng.randrange(1000, 100000) for _ in range(n_prompt)]
+            delay = req.time_s - (time.perf_counter() - t0)
+            if delay > 0:
+                await asyncio.sleep(delay)
+            pending[req.context_id] = asyncio.create_task(one(req, prompt_new, pending.get(req.context_id)))
+        await asyncio.gather(*pending.values())
+        result.wall_s = time.perf_counter() - t0
+        stats_path = os.environ.get("KVCM_STATS")
+        if stats_path and os.path.exists(stats_path):
+            with open(stats_path) as fh:
+                result.policy_stats = json.load(fh)
+        gpu_stats = os.environ.get("KVCM_GPU_STATS")
+        if gpu_stats and os.path.exists(gpu_stats):
+            with open(gpu_stats) as fh:
+                result.gpu_policy_stats = json.load(fh)
+    finally:  # also when a request fails, so a caller that retries gets a clean process
+        sampler.cancel()
+        engine.shutdown()
     result.records.sort(key=lambda r: r.request_id)
     return result
 

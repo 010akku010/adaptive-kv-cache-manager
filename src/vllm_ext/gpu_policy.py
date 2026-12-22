@@ -269,6 +269,7 @@ class MtdsChooser(_Chooser):
         self.created.clear()
         self.recent.clear()
         self.reads.clear()
+        self.requests = 0
 
     def threshold(self, occupancy: float) -> float:
         if occupancy >= self.level2:
@@ -378,10 +379,13 @@ class GpuTracker:
         if not force and now - self._last_write < 1.0:
             return
         self._last_write = now
-        tmp = self.stats_path + ".tmp"
-        with open(tmp, "w") as fh:
-            json.dump(self.snapshot(), fh)
-        os.replace(tmp, self.stats_path)
+        tmp = f"{self.stats_path}.{os.getpid()}.tmp"  # one per process: several may share the path
+        try:
+            with open(tmp, "w") as fh:
+                json.dump(self.snapshot(), fh)
+            os.replace(tmp, self.stats_path)
+        except OSError:  # the counters are optional: never let them fail vLLM's allocation
+            pass
 
 
 def make_chooser(name: str, profile: Optional[ServingProfile] = None, block_tokens: int = 16) -> _Chooser:
@@ -400,13 +404,15 @@ def make_chooser(name: str, profile: Optional[ServingProfile] = None, block_toke
 # Attaching to vLLM
 # ---------------------------------------------------------------------------
 
-_installed = False
+_installed: Optional[str] = None  # the policy installed in this process
+_originals: Dict[str, Callable] = {}
 
 
 def install(name: Optional[str] = None) -> bool:
     """
     Wrap vLLM's ``BlockPool`` so the named policy (default: ``KVCM_GPU_POLICY``) picks GPU victims.
-    Idempotent; returns whether a policy is active. Needs vLLM 0.34.
+    Idempotent; returns whether a policy is active. Needs vLLM 0.34. Asking for a different policy
+    than the one already installed raises ``ValueError`` (call ``uninstall()`` first).
     """
     global _installed
     name = name or os.environ.get("KVCM_GPU_POLICY") or None
@@ -415,6 +421,8 @@ def install(name: Optional[str] = None) -> bool:
     if name not in POLICIES:
         raise ValueError(f"KVCM_GPU_POLICY={name!r}; one of {POLICIES} or lru")
     if _installed:
+        if _installed != name:
+            raise ValueError(f"GPU policy {_installed!r} is already installed; cannot switch to {name!r}")
         return True
 
     from vllm.v1.core.block_pool import BlockPool
@@ -432,13 +440,17 @@ def install(name: Optional[str] = None) -> bool:
     orig_insert = BlockPool._insert_block_hash
     orig_remove = BlockPool._remove_cached_block_hashes
     orig_reset = BlockPool.reset_prefix_cache
+    _originals.update(get_new_blocks=orig_get_new, free_blocks=orig_free, touch=orig_touch,
+                      _insert_block_hash=orig_insert, _remove_cached_block_hashes=orig_remove,
+                      reset_prefix_cache=orig_reset)
 
     def tracker_of(pool: BlockPool) -> Optional[GpuTracker]:
         tr = pool.__dict__.get("_kvcm_tracker", False)
         if tr is False:
             tr = None
             if getattr(pool, "medium", "GPU") == "GPU" and pool.enable_caching:
-                chooser = make_chooser(name, load_profile(profile_path), pool.hash_block_size)
+                profile = load_profile(profile_path) if name == "cost-aware" else None  # FIFO / MTDS need none
+                chooser = make_chooser(name, profile, pool.hash_block_size)
                 tr = GpuTracker(chooser, name, stats_path)
             pool.__dict__["_kvcm_tracker"] = tr
         return tr
@@ -520,8 +532,21 @@ def install(name: Optional[str] = None) -> bool:
     BlockPool._insert_block_hash = _insert_block_hash  # type: ignore[method-assign]
     BlockPool._remove_cached_block_hashes = _remove_cached_block_hashes  # type: ignore[method-assign]
     BlockPool.reset_prefix_cache = reset_prefix_cache  # type: ignore[method-assign]
-    _installed = True
+    _installed = name
     return True
+
+
+def uninstall() -> None:
+    """Restore vLLM's own ``BlockPool`` methods (pools created earlier keep their trackers but no hooks)."""
+    global _installed
+    if not _installed:
+        return
+    from vllm.v1.core.block_pool import BlockPool
+
+    for attr, fn in _originals.items():
+        setattr(BlockPool, attr, fn)
+    _originals.clear()
+    _installed = None
 
 
 def register() -> None:

@@ -159,6 +159,22 @@ class TestTracker(unittest.TestCase):
         self.assertEqual((snap["victims"], snap["fallbacks"], snap["hits"], snap["resident"]), (1, 1, 1, 2))
         self.assertEqual(snap["mean_usage"], 0.25)
 
+    def test_unwritable_stats_path_does_not_fail_allocation(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            tr = GpuTracker(FifoChooser(), "fifo", stats_path=os.path.join(d, "missing-dir", "stats.json"))
+            tr.cached(1, b"h1", 16)
+            self.assertEqual(tr.choose(1, {1}, 1.0), [1])
+            tr.maybe_write(force=True)  # the directory does not exist: ignored
+
+    def test_mtds_clear_forgets_requests(self):
+        c = MtdsChooser()
+        c.released([])
+        c.clear()
+        self.assertEqual(c.requests, 0)
+
     def test_make_chooser(self):
         self.assertIsInstance(make_chooser("fifo"), FifoChooser)
         self.assertIsInstance(make_chooser("mtds"), MtdsChooser)
@@ -187,8 +203,14 @@ class TestInstalledInVllm(unittest.TestCase):
         from src.vllm_ext import gpu_policy
 
         os.environ.pop("KVCM_GPU_STATS", None)
-        gpu_policy._installed = False
+        gpu_policy.uninstall()
         assert gpu_policy.install("fifo")
+
+    @classmethod
+    def tearDownClass(cls):
+        from src.vllm_ext import gpu_policy
+
+        gpu_policy.uninstall()  # later tests and engines get vLLM's own LRU back
 
     def pool(self):
         return BlockPool(num_gpu_blocks=9, enable_caching=True, hash_block_size=16)
