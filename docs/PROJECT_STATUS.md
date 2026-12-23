@@ -28,7 +28,7 @@ built and how it works.
 | Time-to-first-token | Reported (mean, P50, P99), simulated and measured on a GPU |
 | Throughput | Reported since 15 Dec: GPU-time capacity (requests/s), goodput, SLO attainment; optional GPU queue model |
 | Migration overhead | Reported (MB migrated and swapped in, transfer time, PCIe queue wait) |
-| "Minimal runtime overhead" | Measured (`src/overhead.py`): microseconds per block, against ~30 ms for one recomputation |
+| "Minimal runtime overhead" | Measured (`src/overhead.py`, `results/overhead/`): 9-16 µs to score a block and 0.05-0.11 ms per action (medians of three runs on a laptop CPU), against ~30 ms for one recomputation |
 
 ### 1.3 Deliverables
 

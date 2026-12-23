@@ -1,0 +1,9 @@
+CPU: Intel64 Family 6 Model 140 Stepping 1, GenuineIntel | Python 3.10.11
+variant             blocks  score us/blk  rank us/blk  shed step ms  actions  us/action
+Ours-ms               1000          8.69         4.51         11.53      223      51.71
+Ours-ms              10000          9.47         4.76        114.82     2223      51.65
+Ours-ms             100000          9.89         4.98       1525.33    22223      68.64
+Ours-ms+host+cm       1000         22.64        10.66         27.22      223     122.07
+Ours-ms+host+cm      10000         15.73        10.47        177.20     2223      79.71
+Ours-ms+host+cm     100000         16.31        10.56       2074.14    22223      93.33
+wrote results/overhead/run2.json
