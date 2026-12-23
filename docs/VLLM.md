@@ -214,8 +214,9 @@ difference excludes zero):
 - **Likely cause (not measured directly).** The cost model prices a host load at its PCIe and
   dequantization time, calibrated on our own engine. In vLLM a request whose blocks must be loaded also
   waits for the connector and extra scheduler steps, so a GPU hit is worth more than the model says.
-  The victim choice also runs in vLLM's scheduler: 0.31-0.43 ms per allocation, 2.4-3.2 s per 200 s run
-  (FIFO / MTDS-style: about 0.2 ms, 1.3-1.4 s).
+  The victim choice also runs in vLLM's scheduler: 0.31-0.43 ms per allocation, and 2.4-3.2 s with the
+  policy's other hooks per replay (each replay of 200 s of traffic took 211-341 s); FIFO / MTDS-style:
+  about 0.2 ms and 1.3-1.4 s.
 - **A modelling limit.** `BlockTable` keeps each block in one chain, the request that released it last.
   When several conversations share a cached prefix, dropping that prefix does not price or mark dead the
   other conversations' later blocks. Tracking prefixes as a tree would fix this; it is not done.

@@ -1,0 +1,60 @@
+{
+  "cpu": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+  "python": "3.10.11",
+  "rows": [
+    {
+      "variant": "Ours-ms",
+      "blocks": 1000,
+      "score_us_per_block": 27.737,
+      "rank_us_per_block": 13.76,
+      "shed_step_ms": 33.098,
+      "shed_actions": 223,
+      "shed_us_per_action": 148.422
+    },
+    {
+      "variant": "Ours-ms",
+      "blocks": 10000,
+      "score_us_per_block": 26.037,
+      "rank_us_per_block": 12.762,
+      "shed_step_ms": 298.211,
+      "shed_actions": 2223,
+      "shed_us_per_action": 134.148
+    },
+    {
+      "variant": "Ours-ms",
+      "blocks": 100000,
+      "score_us_per_block": 21.97,
+      "rank_us_per_block": 10.711,
+      "shed_step_ms": 1609.211,
+      "shed_actions": 22223,
+      "shed_us_per_action": 72.412
+    },
+    {
+      "variant": "Ours-ms+host+cm",
+      "blocks": 1000,
+      "score_us_per_block": 13.859,
+      "rank_us_per_block": 10.227,
+      "shed_step_ms": 25.366,
+      "shed_actions": 223,
+      "shed_us_per_action": 113.747
+    },
+    {
+      "variant": "Ours-ms+host+cm",
+      "blocks": 10000,
+      "score_us_per_block": 16.857,
+      "rank_us_per_block": 8.997,
+      "shed_step_ms": 171.791,
+      "shed_actions": 2223,
+      "shed_us_per_action": 77.279
+    },
+    {
+      "variant": "Ours-ms+host+cm",
+      "blocks": 100000,
+      "score_us_per_block": 14.489,
+      "rank_us_per_block": 9.437,
+      "shed_step_ms": 1972.145,
+      "shed_actions": 22223,
+      "shed_us_per_action": 88.743
+    }
+  ]
+}
