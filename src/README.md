@@ -78,12 +78,13 @@ python -m src.simulator
 # Snapshot comparison (old Review-1 harness): Ours vs FIFO vs LRU vs MTDS-static
 python -m src.evaluate
 
-# Event-driven experiment: 4 workloads x 5 policies x N seeds (about 1 minute per seed)
+# Event-driven experiment: 4 workloads x 5 policies x N seeds
 python -m src.experiment --seeds 3 --out results/event_sim_3seeds.json
 python -m src.experiment --workloads zipf --seeds 5 --duration 200   # quicker
 
-# The full final evaluation (17 policies, two platform regimes, held-out seeds 0-4).
-# About 11 minutes per regime on 2 cores; run workloads in chunks if your shell has a time limit.
+# The first evaluation's commands (two platform regimes, held-out seeds 0-4). `--set full` now runs
+# the 21 policies of the final evaluation (17 at the time). --jobs needs the fork start method
+# (not on Windows). The final evaluation itself is run cell by cell with results/final/run_one.sh.
 python -m src.experiment --regime default      --set full --seeds 5 --jobs 2 --out results/full_default.json
 python -m src.experiment --regime host-starved --set full --seeds 5 --jobs 2 --out results/full_host_starved.json
 python -m src.analysis results/full_default.json results/full_host_starved.json   # paired statistics
@@ -309,9 +310,8 @@ excludes zero (`python -m src.analysis`).
 (Recorded before the 19 Dec simulator change; the final evaluation above re-ran real traffic with it.)
 The same 17 policies, held-out seeds 0-4 (each seed replays a different period of the BurstGPT
 log and a different sample of conversations), 400 s traces, modelled T4 + ~1B model. Load: 2 req/s
-over 80 active conversations, which gives an active working set comparable to `zipf` (2.9 GB vs
-3.2 GB: KV of conversations used in the previous minute, mean after warm-up over seeds 0-4; see
-`realtrace.py`). Raw data: `results/full_real_*.json`; statistics: `results/analysis_real.txt`.
+over 80 active conversations, which gives an active working set comparable to `zipf` (KV of conversations used in the previous
+minute, seeds 0-4: 2.5 GB averaged over time and 2.8 GB over arrivals, vs 3.3 GB; `scripts/working_set.py`). Raw data: `results/full_real_*.json`; statistics: `results/analysis_real.txt`.
 
 Real traffic is harder than the synthetic workloads: replies average ~330 tokens (synthetic: 64), so
 contexts grow ~8x faster, and recomputation dominates when host memory is scarce.
@@ -347,25 +347,29 @@ What the real traces show (paired 95% intervals, `*` = excludes zero):
 
 ### Known simplifications (state these in the report)
 
-- No request queueing, batching or GPU compute contention, so there is **no
-  throughput metric** and TTFT excludes scheduling delay.
-- **No accuracy model.** Compression is charged only through `quality_penalty_ms` and
-  reported as "compressed-read exposure"; real quality loss is unmeasured.
+- No batching. GPU compute contention is modelled only by the optional GPU queue (`--gpu-queue`);
+  without it TTFT excludes scheduling delay. Throughput is reported as GPU-time capacity (the request
+  rate the GPU could sustain given the compute each policy uses), not measured under load.
+- **No accuracy model in the simulator.** Compression is charged only through `quality_penalty_ms`
+  and reported as "compressed-read exposure". The real loss is measured separately on a GPU by
+  `src/gpu/quality.py` (int8: under 0.07 % perplexity change, `results/gpu/quality_*.json`).
 - Frontier comparisons interpolate the ladder's curve linearly between a few sampled points.
-- Five seeds per cell give wide intervals; effects of a few percent should not be trusted.
+- Five seeds per cell (first evaluation; ten in the final one) give wide intervals; effects of a few
+  percent should not be trusted.
 - Memory freed by MIGRATE becomes available immediately (real systems free it when
   the device-to-host copy finishes); offload time is tracked but kept off the request path.
 - Recomputing a block costs `tokens / prefill throughput` regardless of position. This is the
   amortised cost of recomputing many blocks in one forward pass; a single missing block on a real
   GPU costs at least one forward pass (about the 10 ms assumed per decode step), so the assumed
   2.67 ms per block favours recomputation when few blocks are missing. `src/gpu/calibrate.py`
-  measures the per-block cost.
+  measures the per-block cost: about 30 ms on the T4, almost all of it the forward-pass setup, which
+  the calibrated profile models (`forward_setup_ms`).
 - A request keeps its blocks pinned until its reply is fully decoded (10 ms per output token). On
   the real traces, whose replies average ~330 tokens, the 1 GB GPU pool is often full of pinned
-  blocks: for most policies 11.8-12.6% of block reads are served without being cached
-  (`oom_events`, 5-seed evaluation, default regime); only heavy compressors see fewer (down to 2.7%
-  for `Ladder 1`). The synthetic
-  workloads stay at or below about 1%.
+  blocks: for policies that compress little 8.7-9.9% of block reads are served without being cached
+  (`oom_events`, final 10-seed evaluation, default regime; 11.8-12.6% in the first evaluation);
+  heavy compressors see fewer (down to 1.1% for `Ladder 1`). The synthetic
+  workloads stay at or below about 1% (1.2% at most in the final evaluation).
 - `MTDS-style` re-implements only MTDS's two-level eviction (utilization thresholds 0.01 and 0.1,
   the paper's example values; levels 75% and 90% are our choice). With 60-200
   conversations in play, most blocks' request shares fall below 0.01, so it moves many blocks off the GPU

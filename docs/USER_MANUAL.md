@@ -5,7 +5,7 @@ a **KV cache** of everything it has processed. The cache is large and GPU memory
 server must decide, for each block of cache, whether to **keep** it on the GPU, **migrate** it to
 CPU memory, **compress** it, or **evict** it (and recompute it later if it is needed again).
 This software makes that decision with a cost-benefit score and lets you measure how well it does,
-using a simulated GPU. See `docs/ARCHITECTURE.md` for how it is built.
+on a simulated GPU, on a real GPU or inside vLLM. See `docs/ARCHITECTURE.md` for how it is built.
 
 ## 1. Watch the demo
 
@@ -71,7 +71,7 @@ Pacing only slows the simulator down: a live run ends with exactly the numbers o
 
 ### In Docker
 
-The image holds the simulator, the experiments and the dashboard (CPU only, about 250 MB):
+The image holds the simulator, the experiments and the dashboard (CPU only):
 
 ```bash
 docker build -t kv-cache-manager .
@@ -99,19 +99,23 @@ python -m src.plots results/run.json --out results/figures          # figures (n
 | `--workloads` | Comma-separated list of `zipf`, `bursty`, `uniform`, `long_context`, `real`; `all` = the four synthetic ones |
 | `--seeds N` | Run seeds 0 to N-1 |
 | `--regime` | `default` (4 GB CPU pool) or `host-starved` (512 MB) |
-| `--set` | `basic` (our engine and four baselines) or `full` (all 17 policies) |
+| `--set` | `basic` (our engine and four baselines), `full` (all 21 policies of the final evaluation) or `extra` (the later `+knee` and `+knee+regret` variants) |
 | `--jobs N` | Worker processes |
 | `--duration` | Override trace length in seconds |
 | `--profile-file FILE` | Use hardware numbers measured by `src.gpu.calibrate` instead of the assumed ones |
 | `--out FILE` | Save raw results as JSON |
 
-A full evaluation (17 policies, 4 workloads, 5 seeds) takes about 10 minutes per regime on two cores.
+The final evaluation (21 policies, 10 seeds) took between about 20 minutes and 5.5 hours per
+configuration (workload, regime and hardware profile) in one process on a laptop, depending on the workload and the machine's other load
+(`results/final/done.log`).
 
 **The `real` workload** replays real ShareGPT conversations (turn counts and prompt/reply lengths)
 arriving on the timing of a real BurstGPT request log; each seed replays a different period of that
 log. Its load is set so the active working set is comparable to the `zipf` workload's
-(2.9 GB vs 3.2 GB; see `src/realtrace.py`). Because real contexts grow fast, for most
-policies about 12% of block reads (11.8-12.6% in the 5-seed evaluation, default regime) find the GPU
+(KV of conversations touched in the last minute: 2.5 GB averaged over time, 2.8 GB over arrivals, vs
+3.3 GB for `zipf`; `scripts/working_set.py`). Because real
+contexts grow fast, for policies that compress little about 9% of block reads (8.7-9.9% in the final
+10-seed evaluation, default regime) find the GPU
 full of blocks pinned by running requests and are served without being cached (fewer for policies
 that compress heavily). The data is in
 `data/real/` (see its README for sources and licences).

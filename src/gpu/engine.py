@@ -501,6 +501,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p.add_argument("--max-requests", type=int, default=None)
     p.add_argument("--out", default=None)
     args = p.parse_args(argv)
+    if not torch.cuda.is_available():
+        print("WARNING: no CUDA device; these are CPU numbers, not GPU numbers.")
 
     model = load_model(args.model, args.dtype)
     device = next(model.parameters()).device.type

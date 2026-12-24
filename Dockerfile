@@ -2,7 +2,7 @@
 # and vLLM's own image instead (see docs/VLLM.md).
 #
 #   docker build -t kv-cache-manager .
-#   docker run --rm -p 8000:8000 kv-cache-manager                       # live dashboard on http://localhost:8000
+#   docker run --rm -p 127.0.0.1:8000:8000 kv-cache-manager             # live dashboard on http://localhost:8000 (no login: this machine only)
 #   docker run --rm kv-cache-manager python -m src.demo --help          # any other entry point
 FROM python:3.11-slim
 

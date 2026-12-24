@@ -164,6 +164,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p.add_argument("--dtype", default="float16", choices=["float16", "bfloat16", "float32"])
     p.add_argument("--out", default=None)
     args = p.parse_args(argv)
+    if not torch.cuda.is_available():
+        print("WARNING: no CUDA device; these are CPU numbers, not GPU numbers.")
 
     tok = AutoTokenizer.from_pretrained(args.model)
     model = load_model(args.model, args.dtype)
