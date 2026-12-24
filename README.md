@@ -104,5 +104,6 @@ evaluation, demo, packaging and CI, Phase II added:
   - on the GPU tier (20 seeds, Qwen2.5-0.5B), our engine on both tiers is faster than the proposal's
     FIFO and MTDS-style baselines on 19 of 20 seeds (−39 % and −34 % mean TTFT on seeds 0-9,
     significant; −24 % and −21 % on seeds 10-19, run after a fix to the policy, not significant), but **not better than vLLM's own LRU on the GPU**: our host tier with vLLM's LRU there
-    was faster on 19 of 20 seeds, so that is the recommended setup. A block cannot be compressed in place
+    was faster on 19 of 20 seeds, so that is the recommended setup. No run isolates our GPU tier against FIFO
+    or MTDS-style: those baselines also use a full-precision host tier, so the gain over them includes our int8 host tier. A block cannot be compressed in place
     on the GPU: vLLM's attention reads one KV dtype.

@@ -142,9 +142,11 @@ cache: see [`VLLM.md`](VLLM.md). The two concerns this section used to raise wer
    FlashAttention 2 does not support the T4; vLLM falls back to another attention backend on its own.
 
 vLLM has no policy hook for its GPU prefix cache, so the plug-in wraps vLLM's `BlockPool` (stage 3) to
-choose which cached GPU blocks are reused first. Compressing a block that stays on the GPU is the one
+choose which cached GPU blocks are evicted first. Compressing a block that stays on the GPU is the one
 action it cannot take: vLLM's attention kernels read one KV dtype for the whole cache. Measured on the
-T4, our GPU-tier choice beats FIFO and MTDS-style but not vLLM's own LRU ([`VLLM.md`](VLLM.md), section 4b).
+T4, our engine on both tiers beats FIFO and MTDS-style on both tiers (their host tier is full precision, so
+the gain includes our int8 host tier), and with our host tier held fixed our GPU-tier choice is not better
+than vLLM's own LRU ([`VLLM.md`](VLLM.md), section 4b).
 
 ## 6. Pitfalls
 

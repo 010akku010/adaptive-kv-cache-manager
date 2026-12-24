@@ -34,7 +34,7 @@ built and how it works.
 
 | Deliverable (plan / syllabus) | Status |
 |---|---|
-| Working prototype | **Done** (simulator and real-GPU engine). **The vLLM plug-in runs on a T4**: exact for full-precision blocks; int8 for every host-tier block -27 % mean TTFT (8 seeds); on the GPU tier faster than FIFO / MTDS-style, not than vLLM's LRU |
+| Working prototype | **Done** (simulator and real-GPU engine). **The vLLM plug-in runs on a T4**: exact for full-precision blocks; int8 for every host-tier block -27 % mean TTFT (8 seeds); on both tiers faster than FIFO / MTDS-style on both tiers; with our host tier held fixed, our GPU tier is not faster than vLLM's LRU |
 | Evaluation harness with baseline comparisons | **Done**: multi-seed, held-out seeds, paired 95 % confidence intervals |
 | Live dashboard of tier decisions | **Done** (19 Dec): `src/live.py` serves the decisions live with FastAPI while the policies run; `src/dashboard.py` writes the same panels to one HTML file for replay |
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
@@ -240,7 +240,8 @@ choose:
 
 **Honest caveats:**
 - On vLLM, the significant gains come from the CPU tier (int8; our default knee is within noise of
-  it). On vLLM's GPU tier our choice beats FIFO and MTDS-style but not vLLM's own LRU.
+  it). Our engine on both of vLLM's tiers beats FIFO and MTDS-style on both tiers, a comparison that includes our
+  int8 host tier; with our host tier held fixed, our GPU-tier choice is not better than vLLM's own LRU.
 - The MTDS-style and EVICPRESS-style baselines re-implement the published decision rules; they are
   not the original systems.
 - The simulator's pools are scaled down so that small models feel memory pressure.

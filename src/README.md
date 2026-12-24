@@ -39,7 +39,7 @@ inside vLLM 0.34 as a plug-in for its CPU offloading tier and its GPU prefix cac
 | Real-model serving engine with a tiered KV cache (measured TTFT) | `gpu/engine.py` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
 | Hardware calibration (replaces the assumed numbers) | `gpu/calibrate.py`, `hardware.load_profile` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
 | Accuracy cost of compressed KV (perplexity, top-1, KL) | `gpu/quality.py` | ✅ Implemented + tested; run on a Kaggle T4 (`results/gpu/`) |
-| vLLM integration: our eviction (stage 1), our full/int8 host tier (stage 2) and our GPU prefix-cache eviction (stage 3) inside vLLM 0.34 | `vllm_ext/` | ✅ Implemented + tested; run on a Kaggle T4 (`results/vllm/`, `docs/VLLM.md`). On the GPU tier it beats FIFO / MTDS-style but not vLLM's own LRU |
+| vLLM integration: our eviction (stage 1), our full/int8 host tier (stage 2) and our GPU prefix-cache eviction (stage 3) inside vLLM 0.34 | `vllm_ext/` | ✅ Implemented + tested; run on a Kaggle T4 (`results/vllm/`, `docs/VLLM.md`). On both tiers it beats FIFO / MTDS-style on both tiers; with our host tier held fixed, its GPU-tier eviction is not better than vLLM's own LRU |
 
 ## How the pieces fit together
 
