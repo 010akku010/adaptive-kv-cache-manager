@@ -144,9 +144,9 @@ cache: see [`VLLM.md`](VLLM.md). The two concerns this section used to raise wer
 vLLM has no policy hook for its GPU prefix cache, so the plug-in wraps vLLM's `BlockPool` (stage 3) to
 choose which cached GPU blocks are evicted first. Compressing a block that stays on the GPU is the one
 action it cannot take: vLLM's attention kernels read one KV dtype for the whole cache. Measured on the
-T4, our engine on both tiers beats FIFO and MTDS-style on both tiers (their host tier is full precision, so
-the gain includes our int8 host tier), and with our host tier held fixed our GPU-tier choice is not better
-than vLLM's own LRU ([`VLLM.md`](VLLM.md), section 4b).
+T4, our complete two-tier setup beats the complete FIFO and MTDS-style setups. That comparison includes our
+int8 host tier (theirs is full precision) and does not isolate our GPU-tier policy; with our host tier held
+fixed, our GPU-tier choice is not better than vLLM's own LRU ([`VLLM.md`](VLLM.md), section 4b).
 
 ## 6. Pitfalls
 
