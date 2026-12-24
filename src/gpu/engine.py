@@ -31,7 +31,8 @@ Simplifications (state these in the report)
 -------------------------------------------
 * Requests run one at a time, ordered by the trace's own clock. The policies
   see trace time (so recency means what it means in the simulator); latencies
-  are measured in wall-clock time. No batching, so no throughput metric.
+  are measured in wall-clock time. No batching: the reported ``capacity_rps``
+  adds up each request's measured TTFT work and is not a batched throughput.
 * Only the first reply token is generated autoregressively; the rest of the
   reply joins the context in one teacher-forced forward pass
   (``reply_tokens``), because decode speed does not depend on the cache
