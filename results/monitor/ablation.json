@@ -1,0 +1,110 @@
+[
+ {
+  "workload": "bursty",
+  "policy": "host+cm",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 30.654
+ },
+ {
+  "workload": "bursty",
+  "policy": "host+cm, headroom on",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 36.1676
+ },
+ {
+  "workload": "bursty",
+  "policy": "host+cm, recency on",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 32.5548
+ },
+ {
+  "workload": "bursty",
+  "policy": "host+cm",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 55.116
+ },
+ {
+  "workload": "bursty",
+  "policy": "host+cm, headroom on",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 69.4968
+ },
+ {
+  "workload": "bursty",
+  "policy": "host+cm, recency on",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 55.6052
+ },
+ {
+  "workload": "bursty",
+  "policy": "host+cm",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 42.8599
+ },
+ {
+  "workload": "bursty",
+  "policy": "host+cm, headroom on",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 51.8446
+ },
+ {
+  "workload": "bursty",
+  "policy": "host+cm, recency on",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 43.5706
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 246.3909
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm, headroom on",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 278.5131
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm, recency on",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 242.9067
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 210.9534
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm, headroom on",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 240.91
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm, recency on",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 206.2933
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 248.3643
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm, headroom on",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 296.9651
+ },
+ {
+  "workload": "long_context",
+  "policy": "host+cm, recency on",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 251.6634
+ }
+]

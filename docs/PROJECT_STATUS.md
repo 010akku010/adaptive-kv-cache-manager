@@ -28,7 +28,7 @@ built and how it works.
 | Time-to-first-token | Reported (mean, P50, P99), simulated and measured on a GPU |
 | Throughput | Reported since 15 Dec: GPU-time capacity (requests/s), goodput, SLO attainment; optional GPU queue model |
 | Migration overhead | Reported (MB migrated and swapped in, transfer time, PCIe queue wait) |
-| "Minimal runtime overhead" | Measured (`src/overhead.py`, `results/overhead/`): 9-16 µs to score a block and 0.05-0.11 ms per action (medians of three runs on a laptop CPU), against ~30 ms for one recomputation |
+| "Minimal runtime overhead" | Measured (`src/overhead.py`, `results/overhead/`): 9-16 µs to score a block and 0.05-0.11 ms per action (medians of three runs on a laptop CPU; the final evaluation's single run, `results/final/overhead.txt`, gave 6-19 µs and 0.03-0.10 ms), against ~30 ms for one recomputation |
 
 ### 1.3 Deliverables
 
@@ -79,7 +79,7 @@ built and how it works.
       -21 % mean (faster on 5/5 seeds) and -26 % P99 (significant) against LRU offloading, within noise
       of int8 for every block.
     - Run 12 (Qwen2.5-1.5B, 3 seeds, saturated): full precision exact and int8 8/8 identical replies;
-      our tier -15 % mean and P99 on every seed (P99 significant, mean not).
+      our tier faster on every seed, -15 % mean and P99 on average (8-19 % per seed; P99 significant, mean not).
     - Runs 13-16 (stage 3, Qwen2.5-0.5B, 512 MiB pools, 20 seeds): every configuration gives replies
       identical to vLLM's own (8/8). Our engine on both tiers is faster than FIFO and MTDS-style on both
       tiers on 19 of 20 seeds (seeds 0-9: -39 % and -34 % mean, significant; seeds 10-19, heavier load:

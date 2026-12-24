@@ -93,13 +93,14 @@ evaluation, demo, packaging and CI, Phase II added:
   - full-precision blocks come back exactly (replies identical to vLLM's own offloading, Qwen2.5-0.5B
     and -1.5B);
   - with 512 MiB GPU and host pools (Qwen2.5-0.5B, 8 seeds), int8 on the host tier lowers mean TTFT by
-    27 % and P99 by 31 % against vLLM's LRU offloading. The engine's own choice (default knee) gained
-    15 % there and 21 % in a later 5-seed run, faster than LRU on 12 of 13 seeds, but not significant
+    27 % and P99 by 31 % against vLLM's LRU offloading (averages of the per-seed changes; 881 vs 1196 ms
+    and 5281 vs 6853 ms as means). The engine's own choice (default knee) gained 15 % there and 21 % in a
+    later 5-seed run, faster than LRU on 12 of 13 seeds, but not significant
     on its own. Lowering the knee did not help;
-  - with Qwen2.5-1.5B (3 seeds, heavily loaded), the engine is 15 % faster than LRU offloading in mean
-    and P99 on every seed (significant for P99, not for the mean);
+  - with Qwen2.5-1.5B (3 seeds, heavily loaded), the engine is faster than LRU offloading on every seed,
+    by 15 % in mean and P99 on average (8-19 % per seed; significant for P99, not for the mean);
   - on the GPU tier (20 seeds, Qwen2.5-0.5B), our engine on both tiers is faster than the proposal's
     FIFO and MTDS-style baselines on 19 of 20 seeds (−39 % and −34 % mean TTFT on seeds 0-9,
-    significant), but **not better than vLLM's own LRU on the GPU**: our host tier with vLLM's LRU there
+    significant; seeds 10-19 ran after a fix to the policy), but **not better than vLLM's own LRU on the GPU**: our host tier with vLLM's LRU there
     was faster on 19 of 20 seeds, so that is the recommended setup. A block cannot be compressed in place
     on the GPU: vLLM's attention reads one KV dtype.

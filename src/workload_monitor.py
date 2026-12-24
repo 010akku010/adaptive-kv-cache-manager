@@ -61,12 +61,16 @@ real BurstGPT replay -> bursty, long_context -> long_context, with
 high-concurrency peaks in all three), but neither adjustment lowered latency:
 
 * Recency emphasis changed mean TTFT by at most a few ms either way.
-* Headroom made it clearly worse (host-starved: bursty 58.8 -> 78.9 ms,
+* Headroom made it clearly worse (first measured on an earlier code version,
+  host-starved: bursty 58.8 -> 78.9 ms,
   long_context 269.6 -> 323.8 ms) and multiplied the blocks that could not
   be cached. Shedding earlier means shedding at lower GPU pressure, where the
   memory price is low and the engine prefers MIGRATE to COMPRESS; fewer
   compressed blocks leave pinned working sets larger, so more new blocks fail
   to fit. Under concurrency, compression -- not free headroom -- is what helps.
+  Re-run on the current code with the fixed-price compress-and-migrate policy
+  (results/monitor/ablation.txt): headroom bursty 42.9 -> 52.5 ms, long_context
+  235.2 -> 272.1 ms; recency emphasis within 2 ms.
 
 Both adjustments therefore default to OFF and are kept as ablations; the
 monitor itself (classification, history) stays on wherever it is attached.

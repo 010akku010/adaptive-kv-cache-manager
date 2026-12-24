@@ -34,7 +34,8 @@ def main(paths):
         ttft = {p: {k: v["reuse_ttft_mean_ms"] for k, v in s.items()} for p, s in by.items()}
         print(f"{'policy':22} {'mean':>7} {'d vs LRU+off':>15} {'d vs EVIC':>14} {'d vs L1':>13} {'P99':>6} {'CR':>5} {'rec':>6} {'n':>2}")
         for p, s in by.items():
-            m = lambda k: statistics.fmean(x[k] for x in s.values())
+            def m(k, s=s):
+                return statistics.fmean(x[k] for x in s.values())
             cols = []
             for b in (BASE, "EVICPRESS-style", "Ladder 1"):
                 if b in ttft and p != b:

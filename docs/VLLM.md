@@ -169,7 +169,7 @@ effect of the knee. The default stays at 0.5.
 - Latency, GPU and host pools of 1180 MiB (2.3× the 0.5B pools, since its blocks are 2.3× larger), 3 seeds.
   This setup turned out to be **saturated**: mean TTFT is 10-16 s, mostly queueing, because the 1.5B
   model decodes more slowly. Against LRU offloading, our tier (knee 0.5) lowers mean TTFT by 15 % and
-  P99 by 15 %, on all 3 seeds (P99 significant, mean not). int8 for every block: −19 % mean and −16 %
+  P99 by 15 % on average per seed, and is faster on all 3 seeds (8-19 % per seed; P99 significant, mean not). int8 for every block: −19 % mean and −16 %
   P99, both significant. Knee 0: like knee 0.5. Offloading itself matters here: without it (`gpu-only`),
   mean TTFT is 23 % higher than with LRU offloading.
 
