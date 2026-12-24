@@ -69,7 +69,7 @@ built and how it works.
     - Latency, 512 MiB GPU and host pools, 8 seeds, against vLLM's LRU offloading
       (`summary_g512_8seeds.txt`):
       - int8 for every offloaded block: mean reuse TTFT 881 vs 1196 ms; per seed, -27 % mean and -31 %
-        P99 on average (both significant; percentages are means of per-seed changes, see `docs/VLLM.md`). The cached share rises from 0.49 to 0.79.
+        P99 on average (both significant; percentages are means of per-seed changes, see `docs/VLLM.md`). The cached share rises from 0.48 to 0.79.
       - Our engine with the knee: -15 %, faster on 7 of 8 seeds, not significant (run 11 below
         shows this gap to int8 is within noise).
     - With a 768 MiB GPU pool (3 seeds), no difference in the mean is significant, and int8 raises the

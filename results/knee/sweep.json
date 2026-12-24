@@ -1,0 +1,602 @@
+[
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 10.2874,
+  "compressed_read_ratio": 0.5639
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 10.114,
+  "compressed_read_ratio": 0.3471
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 9.9735,
+  "compressed_read_ratio": 0.3367
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 13.3665,
+  "compressed_read_ratio": 0.1264
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 17.1974,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 10.0677,
+  "compressed_read_ratio": 0.4776
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 9.8315,
+  "compressed_read_ratio": 0.3452
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 9.5355,
+  "compressed_read_ratio": 0.2316
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 12.6959,
+  "compressed_read_ratio": 0.0951
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 15.2187,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 9.7406,
+  "compressed_read_ratio": 0.4534
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 9.5014,
+  "compressed_read_ratio": 0.2772
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 9.2944,
+  "compressed_read_ratio": 0.1923
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 12.3151,
+  "compressed_read_ratio": 0.0651
+ },
+ {
+  "workload": "zipf",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 13.5491,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 9.7561,
+  "compressed_read_ratio": 0.2245
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 8.9577,
+  "compressed_read_ratio": 0.1302
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 8.8272,
+  "compressed_read_ratio": 0.0391
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 9.5051,
+  "compressed_read_ratio": 0.0074
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 9.5688,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 9.6591,
+  "compressed_read_ratio": 0.4192
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 9.5478,
+  "compressed_read_ratio": 0.2989
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 9.5036,
+  "compressed_read_ratio": 0.1908
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 16.542,
+  "compressed_read_ratio": 0.0506
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 17.7892,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 9.1832,
+  "compressed_read_ratio": 0.3835
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 9.1291,
+  "compressed_read_ratio": 0.269
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 9.0651,
+  "compressed_read_ratio": 0.2284
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 12.774,
+  "compressed_read_ratio": 0.0692
+ },
+ {
+  "workload": "bursty",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 14.136,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 10.962,
+  "compressed_read_ratio": 0.8947
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 10.9284,
+  "compressed_read_ratio": 0.7551
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 10.9128,
+  "compressed_read_ratio": 0.5765
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 23.7943,
+  "compressed_read_ratio": 0.3009
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 46.0505,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 10.6732,
+  "compressed_read_ratio": 0.8682
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 10.6704,
+  "compressed_read_ratio": 0.7035
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 10.6794,
+  "compressed_read_ratio": 0.5323
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 22.9422,
+  "compressed_read_ratio": 0.2508
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 43.6133,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 10.9341,
+  "compressed_read_ratio": 0.895
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 10.8835,
+  "compressed_read_ratio": 0.7389
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 10.8757,
+  "compressed_read_ratio": 0.5772
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 22.9146,
+  "compressed_read_ratio": 0.2691
+ },
+ {
+  "workload": "uniform",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 42.5773,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 171.3398,
+  "compressed_read_ratio": 0.2059
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.25",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 168.4973,
+  "compressed_read_ratio": 0.2219
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.5",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 169.6326,
+  "compressed_read_ratio": 0.2114
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.75",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 180.2589,
+  "compressed_read_ratio": 0.1133
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.9",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 184.6255,
+  "compressed_read_ratio": 0.0725
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 165.8979,
+  "compressed_read_ratio": 0.2769
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.25",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 166.3489,
+  "compressed_read_ratio": 0.2731
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.5",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 161.1002,
+  "compressed_read_ratio": 0.2961
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.75",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 171.4012,
+  "compressed_read_ratio": 0.1989
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.9",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 175.7296,
+  "compressed_read_ratio": 0.1263
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 145.5954,
+  "compressed_read_ratio": 0.309
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.25",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 144.3488,
+  "compressed_read_ratio": 0.3164
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.5",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 148.785,
+  "compressed_read_ratio": 0.2846
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.75",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 160.9558,
+  "compressed_read_ratio": 0.177
+ },
+ {
+  "workload": "real",
+  "regime": "host-starved",
+  "policy": "knee 0.9",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 168.2541,
+  "compressed_read_ratio": 0.1184
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 77.3479,
+  "compressed_read_ratio": 0.5478
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 86.2718,
+  "compressed_read_ratio": 0.4274
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 70.765,
+  "compressed_read_ratio": 0.4314
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 66.4999,
+  "compressed_read_ratio": 0.1396
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 100,
+  "reuse_ttft_mean_ms": 82.8453,
+  "compressed_read_ratio": 0.0
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 20.548,
+  "compressed_read_ratio": 0.8691
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 20.5333,
+  "compressed_read_ratio": 0.8179
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 20.4868,
+  "compressed_read_ratio": 0.7621
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 26.042,
+  "compressed_read_ratio": 0.4364
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 101,
+  "reuse_ttft_mean_ms": 102.2556,
+  "compressed_read_ratio": 0.0001
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 30.7305,
+  "compressed_read_ratio": 0.7854
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.25",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 22.2544,
+  "compressed_read_ratio": 0.7639
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.5",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 23.9092,
+  "compressed_read_ratio": 0.6925
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.75",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 41.4117,
+  "compressed_read_ratio": 0.2748
+ },
+ {
+  "workload": "real",
+  "regime": "default",
+  "policy": "knee 0.9",
+  "seed": 102,
+  "reuse_ttft_mean_ms": 68.3188,
+  "compressed_read_ratio": 0.0
+ }
+]

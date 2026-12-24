@@ -129,7 +129,7 @@ TTFT (time to first token of requests that continue a conversation):
 
 | Host tier | Mean (ms) | Δ vs LRU (95 % CI) | P99 (ms) | Reused tokens from cache |
 |---|---|---|---|---|
-| vLLM LRU offloading | 1196 | — | 6853 | 0.49 |
+| vLLM LRU offloading | 1196 | — | 6853 | 0.48 |
 | ours, knee 0.5 (`adaptive`) | 1076 | −120 ± 237 (−15 %, 7/8 seeds) | 5742 | 0.78 |
 | int8 for every block | **881** | **−315 ± 301 (−27 %, 8/8 seeds)** | **5281** | 0.79 |
 

@@ -84,6 +84,9 @@ class AdaptiveImportanceEngine:
         # Injected clock: recency is computed against this, not time.time(),
         # so simulation runs are reproducible.
         self.clock: Clock = clock if clock is not None else SystemClock()
+        # Despite the name this is the time constant of exp(-age / tau), not a half-life
+        # (the score halves after tau * ln 2, about 21 s for the default 30 s). The name is
+        # kept because callers and the tuner use it.
         self.recency_half_life_s = recency_half_life_s
         self.frequency_scale = frequency_scale
         self.recompute_penalty_scale = recompute_penalty_scale
@@ -107,7 +110,7 @@ class AdaptiveImportanceEngine:
     def recency_score(self, block: KVBlock) -> float:
         """
         Exponential recency decay in (0, 1]. A block accessed just now
-        scores ~1.0; a block idle for several half-lives decays toward 0.
+        scores ~1.0; a block idle for several time constants decays toward 0.
         Chosen over a raw age value because it needs no dataset-wide max
         to stay bounded -- important for an online, per-block score.
         """

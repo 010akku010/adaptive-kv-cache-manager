@@ -101,6 +101,6 @@ evaluation, demo, packaging and CI, Phase II added:
     by 15 % in mean and P99 on average (8-19 % per seed; significant for P99, not for the mean);
   - on the GPU tier (20 seeds, Qwen2.5-0.5B), our engine on both tiers is faster than the proposal's
     FIFO and MTDS-style baselines on 19 of 20 seeds (−39 % and −34 % mean TTFT on seeds 0-9,
-    significant; seeds 10-19 ran after a fix to the policy), but **not better than vLLM's own LRU on the GPU**: our host tier with vLLM's LRU there
+    significant; −24 % and −21 % on seeds 10-19, run after a fix to the policy, not significant), but **not better than vLLM's own LRU on the GPU**: our host tier with vLLM's LRU there
     was faster on 19 of 20 seeds, so that is the recommended setup. A block cannot be compressed in place
     on the GPU: vLLM's attention reads one KV dtype.
