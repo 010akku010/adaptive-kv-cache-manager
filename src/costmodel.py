@@ -56,8 +56,10 @@ priced choice, so the engine can pick it per block when host memory is
 scarce (or priced) and the block is unlikely to be read again soon.
 
 Net Utility = benefit - cost, in milliseconds, exactly as in the project's
-design. KEEP is the zero point (benefit 0, cost 0): when memory is plentiful
-the price is ~0, every shedding action has negative utility, and KEEP wins.
+design. KEEP is the zero point (benefit 0, cost 0). The pressure-driven controller
+only asks while it is shedding memory, and then drops KEEP from the candidates
+(controller._relieve): the price decides *which* shedding action a victim gets, since
+a higher price favours actions that free the whole block over compression.
 
 How the five factors map onto it (Zeroth Review architecture)
 -------------------------------------------------------------

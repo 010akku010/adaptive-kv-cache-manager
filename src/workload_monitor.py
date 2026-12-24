@@ -64,7 +64,7 @@ high-concurrency peaks in all three), but neither adjustment lowered latency:
 * Headroom made it clearly worse (first measured on an earlier code version,
   host-starved: bursty 58.8 -> 78.9 ms,
   long_context 269.6 -> 323.8 ms) and multiplied the blocks that could not
-  be cached. Shedding earlier means shedding at lower GPU pressure, where the
+  be cached. The explanation drawn then (not re-measured on the current code): shedding earlier means shedding at lower GPU pressure, where the
   memory price is low and the engine prefers MIGRATE to COMPRESS; fewer
   compressed blocks leave pinned working sets larger, so more new blocks fail
   to fit. Under concurrency, compression -- not free headroom -- is what helps.
