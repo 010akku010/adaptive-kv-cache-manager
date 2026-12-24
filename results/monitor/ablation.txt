@@ -1,0 +1,6 @@
+bursty        host+cm                mean reuse TTFT    42.9 ms  seeds 3
+bursty        host+cm, headroom on   mean reuse TTFT    52.5 ms  seeds 3
+bursty        host+cm, recency on    mean reuse TTFT    43.9 ms  seeds 3
+long_context  host+cm                mean reuse TTFT   235.2 ms  seeds 3
+long_context  host+cm, headroom on   mean reuse TTFT   272.1 ms  seeds 3
+long_context  host+cm, recency on    mean reuse TTFT   233.6 ms  seeds 3

@@ -67,6 +67,9 @@ high-concurrency peaks in all three), but neither adjustment lowered latency:
   memory price is low and the engine prefers MIGRATE to COMPRESS; fewer
   compressed blocks leave pinned working sets larger, so more new blocks fail
   to fit. Under concurrency, compression -- not free headroom -- is what helps.
+  Re-run on the current code with the fixed-price compress-and-migrate policy
+  (results/monitor/ablation.txt): headroom bursty 42.9 -> 52.5 ms, long_context
+  235.2 -> 272.1 ms; recency emphasis within 2 ms.
 
 Both adjustments therefore default to OFF and are kept as ablations; the
 monitor itself (classification, history) stays on wherever it is attached.
