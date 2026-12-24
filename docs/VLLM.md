@@ -205,7 +205,8 @@ difference excludes zero):
   the GPU policy only reorders which free cached blocks are reused. Its tests pass on the T4, including
   two that install it into vLLM's `BlockPool` (`run13_log_03_worker_tests.txt`, ..., `run16_...`).
 - **Against the proposal's baselines** our engine on both tiers is faster on 19 of 20 seeds; significant
-  on seeds 0-9. Seeds 10-19 carry heavier load (mean TTFT about 2 s) and wider intervals.
+  on seeds 0-9. Those baselines keep vLLM's full-precision host tier, so the comparison also credits our
+  int8 host tier: no run isolates our GPU tier against FIFO or MTDS-style. Seeds 10-19 carry heavier load (mean TTFT about 2 s) and wider intervals.
 - **Against vLLM's LRU on the GPU it is not better.** The same host tier with vLLM's LRU on the GPU
   (`adaptive`) was faster on 19 of 20 seeds. Both use the cache equally (cached share 0.76-0.78), so the
   difference is *where* reused blocks come from: our choice drops GPU blocks that have a host copy first
