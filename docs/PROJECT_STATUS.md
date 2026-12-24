@@ -107,8 +107,9 @@ built and how it works.
 | 4-5 | Placement Manager integration with vLLM | Placement done on our own real-GPU engine; vLLM plug-in for its CPU tier and GPU prefix cache built and measured in December |
 | 5 | Baseline comparison, experiments, dashboard, report | Experiments, dashboard, final 10-seed evaluation, four GPU runs and the conference paper done (19 Dec); report to do |
 
-**Overall:** everything in the plan except the dropped SSD tier is built and measured (section 1.4 says
-where results fall short, such as vLLM's GPU tier). The open items are the report in the standard format, the diary and
+**Overall:** the system and its evaluation (every objective in 1.1 except the dropped SSD tier) are
+built and measured; section 1.4 says where results fall short, such as vLLM's GPU tier. Not finished are these
+deliverables: the report in the standard format, the diary and
 the final presentation.
 
 ### 1.6 Work done on 16 December before writing the paper
@@ -195,7 +196,8 @@ choose:
    - optionally adjusts the host-memory price by dual ascent;
    - optionally corrects the importance weights from outcomes (the proposal's regret rule): in a
      10 s window with at least 10 migrations, when more than 25 % of them are read again within 10 s,
-     the migration-cost weight is raised; regretted compressions lower the compression-benefit weight;
+     the migration-cost weight is raised; in the same way (at least 10 compressions, more than 25 % read again), the compression-benefit
+     weight is lowered;
    - lowers the watermarks after forced evictions or out-of-memory events.
 
 ### 2.3 Platforms the same policy code runs on

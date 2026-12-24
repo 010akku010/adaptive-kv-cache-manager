@@ -145,13 +145,15 @@ memory, every action has a **cost** (expected future delay, ms) and a **benefit*
 ```
 expected_reads = reuse_scale × importance                  (importance from recency + frequency)
 cost(EVICT)    = expected_reads × recompute_ms
-cost(MIGRATE)  = expected_reads × swap_in_ms               (only offered if the CPU has room)
+cost(MIGRATE)  = expected_reads × w_mig × swap_in_ms               (only offered if the CPU has room)
                + host_price × MB                           (host memory is contended too; ablatable)
 cost(COMPRESS) = expected_reads × (decompress_ms + quality_penalty_ms)
-cost(COMPRESS_MIGRATE) = expected_reads × (swap_in_ms(compressed MB) + decompress_ms + quality_penalty_ms)
-               + host_price × compressed MB                 (optional, `compress_migrate`)
+cost(COMPRESS_MIGRATE) = expected_reads × (w_mig × swap_in_ms(compressed MB) + decompress_ms + quality_penalty_ms)
+               + host_price × compressed MB                 (optional, `compress_migrate`; only offered if
+                                                              the CPU has room for the compressed block)
 benefit(a)     = price(GPU pressure) × MB freed by a       price = pressure² × recompute_ms/MB × multiplier
 Net Utility    = benefit − cost                             (KEEP is the zero point)
+w_mig          = migration-cost weight (1 unless the tuner's regret rule raises it)
 ```
 
 **Host-memory shadow price.** A diagnosis of the default regime at the time (not re-run on the current

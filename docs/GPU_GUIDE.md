@@ -98,7 +98,8 @@ TTFT is wall-clock time. The output JSON has the same format as the simulator's,
 `python -m src.analysis` works on it.
 
 **For the report:** (a) the policy ranking on real hardware; (b) simulator validation: simulated vs
-measured TTFT for the same trace and policy. Agreement in *ranking* is the claim to aim for; the
+measured TTFT for the same trace and policy (run the simulator with `--duration 200` for this; see
+Pitfalls). Agreement in *ranking* is the claim to aim for; the
 absolute numbers will differ because of the simplifications listed below.
 
 ## 4. How the engine works (for the Architecture chapter)
@@ -155,4 +156,6 @@ T4, our GPU-tier choice beats FIFO and MTDS-style but not vLLM's own LRU ([`VLLM
   after each step.
 - Keep the seeds and the duration: simulated and engine runs with the same `--seeds` and `--duration`
   replay identical traces, which is what makes the simulator-vs-hardware comparison fair. The engine
-  example uses 200 s, the simulator's default is 400 s, so pass `--duration 200` to step 2 for the comparison (b) in step 4.
+  example uses 200 s, the simulator's default is 400 s, so step 2 as written (the
+  script's 400 s, as in the published evaluation) does not replay the engine's traces. For the
+  simulator-vs-hardware comparison (b) in step 4, re-run step 2's command with `--duration 200`.
