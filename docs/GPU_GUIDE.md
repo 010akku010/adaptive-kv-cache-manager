@@ -54,8 +54,8 @@ recompute rate is measured per 16-token block, not as long-prefill throughput, b
 quantity the policies trade against a transfer and fixed per-forward overhead dominates it.
 
 **For the report:** a table of assumed vs measured values. One difference is already known: the
-int8 format saves 46% of a block's memory (the scales cost 1/16 + 1/64 of the int8 data), not the
-50% the simulator assumes.
+int8 format saves 46% of a block's memory (with head dim 64 the fp16 scales cost 1/16 + 1/64 of the
+int8 data: 46.1%; 46.5% with head dim 128), not the 50% the simulator assumes.
 
 ### Step 2: re-run the simulator with measured numbers (CPU only; locally 18-43 min per workload with 21 policies and 10 seeds in one process, so about 2-3 h for the five workloads below)
 
@@ -122,7 +122,8 @@ policy code changed** to run on real hardware. The tests check the property that
 a host round trip or an exact recompute, the engine's next token equals what the model produces
 from the full text with no cache at all.
 
-Simplifications to state: requests run one at a time (no batching, so no throughput metric); only
+Simplifications to state: requests run one at a time (no batching: the GPU-time capacity it reports, `capacity_rps`, adds up
+each request's measured TTFT work and is not a batched throughput); only
 the first reply token is generated autoregressively, and the rest of the reply joins the context in one
 teacher-forced pass; host blocks are always copied back (no load-vs-recompute choice); the memory
 pools budget the persistent blocks, not the transient working copy.
@@ -152,5 +153,6 @@ T4, our GPU-tier choice beats FIFO and MTDS-style but not vLLM's own LRU ([`VLLM
   distorts the timings.
 - Kaggle sessions end: write results per step (the script does) and download `results/gpu/`
   after each step.
-- Keep the seeds: simulated and engine runs of the same `--seeds` replay identical traces, which is
-  what makes the simulator-vs-hardware comparison fair.
+- Keep the seeds and the duration: simulated and engine runs with the same `--seeds` and `--duration`
+  replay identical traces, which is what makes the simulator-vs-hardware comparison fair. The engine
+  example uses 200 s, the simulator's default is 400 s, so pass `--duration 200` to step 2 for the comparison (b) in step 4.

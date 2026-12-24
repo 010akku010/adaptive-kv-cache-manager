@@ -99,13 +99,13 @@ python -m src.plots results/run.json --out results/figures          # figures (n
 | `--workloads` | Comma-separated list of `zipf`, `bursty`, `uniform`, `long_context`, `real`; `all` = the four synthetic ones |
 | `--seeds N` | Run seeds 0 to N-1 |
 | `--regime` | `default` (4 GB CPU pool) or `host-starved` (512 MB) |
-| `--set` | `basic` (our engine and four baselines), `full` (all 21 policies of the final evaluation) or `extra` (those 21 plus the later `+knee` and `+knee+regret` variants) |
+| `--set` | `basic` (default: the first version of our engine, `Ours (Adaptive)`, and four baselines; the millisecond engine MTKV-CA is in `full`), `full` (all 21 policies of the final evaluation) or `extra` (those 21 plus the later `+knee` and `+knee+regret` variants) |
 | `--jobs N` | Worker processes |
 | `--duration` | Override trace length in seconds |
 | `--profile-file FILE` | Use hardware numbers measured by `src.gpu.calibrate` instead of the assumed ones |
 | `--out FILE` | Save raw results as JSON |
 
-The final evaluation (21 policies, 10 seeds) took between about 20 minutes and 5.5 hours per
+The final evaluation (21 policies, 10 seeds) took between about 18 minutes and 5.5 hours per
 configuration (workload, regime and hardware profile) in one process on a laptop, depending on the workload and the machine's other load
 (`results/final/done.log`).
 
@@ -188,7 +188,7 @@ receives a `PolicyContext` and returns an object with a `relieve()` method.
 |---|---|---|
 | `max_compressed_read_ratio` | `TunerConfig` | Target cap on the share of reads served compressed (the quality budget). |
 | `cpu_price_multiplier` | `MsParams` | How strongly host memory use is discouraged. 0 turns it off. |
-| `price_multiplier`, `reuse_scale`, `quality_penalty_ms` | `MsParams` | Exchange rates of the cost model (see the README). |
+| `price_multiplier`, `reuse_scale`, `quality_penalty_ms` | `MsParams` | Exchange rates of the cost model (see `src/README.md`). |
 | `gpu_pool_mb`, `cpu_pool_mb` | `SimConfig` | Memory pool sizes. Pools are scaled down so pressure appears quickly. |
 | `high_watermark`, `low_watermark` | `ControllerConfig` | GPU pressure at which relief starts (85%) and stops (70%). |
 
@@ -202,7 +202,7 @@ receives a `PolicyContext` and returns an object with a `relieve()` method.
 - The simulator does not measure accuracy loss from compression; `src.gpu.quality` measures it on a
   real model.
 - The engine does not yet beat a simple static "compress first" baseline on every workload; the
-  README lists where it wins and where it loses.
+  evaluation in `src/README.md` lists where it wins and where it loses.
 - Inside vLLM the engine chooses which blocks each tier drops and how host copies are stored, but it
   cannot compress a block that stays on the GPU, and its GPU-tier choice was not better than vLLM's
   own LRU ([`VLLM.md`](VLLM.md)).

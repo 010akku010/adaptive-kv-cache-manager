@@ -20,7 +20,7 @@ frequency, migration cost, compression benefit and GPU memory pressure.
 python -m pip install -e ".[dev]"          # Python 3.10+; the core needs no packages
 kv-demo                                    # terminal demo: baseline vs adaptive engine, side by side
 open docs/demo/index.html                  # the same as an interactive page in the browser
-python -m unittest discover -s tests       # 399 tests, 2-11 min depending on the machine (those needing torch, vLLM or CUDA are skipped without them)
+python -m unittest discover -s tests       # 399 tests, about 1-10 min depending on the machine (those needing torch, vLLM or CUDA are skipped without them)
 python -m src.experiment --seeds 3         # event-driven experiment, all synthetic workloads
 python -m src.experiment --workloads real --seeds 3     # replay of real traces (ShareGPT + BurstGPT)
 python -m src.analysis results/full_host_starved.json   # paired statistics on saved results

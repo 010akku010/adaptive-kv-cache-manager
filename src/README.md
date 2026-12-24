@@ -119,9 +119,10 @@ simulator replays a **policy-independent request trace** while time passes:
   per (workload, seed) and replayed identically against every policy, which removes
   the old circularity (replayed accesses used to be derived from the same
   `access_count` our own score reads).
-- **Physical costs.** A GPU hit is free. A CPU-resident block is swapped in over PCIe:
+- **Physical costs.** A GPU hit is free (plus dequantisation if the block is compressed). A CPU-resident block is swapped in over PCIe:
   `setup + size / bandwidth`, queued behind other swap-ins on the same link. An
-  evicted block is recomputed: `tokens / prefill throughput`. Block size comes from
+  evicted block is recomputed: `tokens / prefill throughput`, plus a forward-pass setup cost once per run
+  of consecutive recomputes. Block size comes from
   the model's real architecture (`2 × layers × KV heads × head dim × bytes`).
 - **Pinning.** A running request's blocks cannot be moved or evicted.
 - **Fairness.** All policies share the same platform behaviour: forced LRU eviction
@@ -147,17 +148,21 @@ cost(EVICT)    = expected_reads × recompute_ms
 cost(MIGRATE)  = expected_reads × swap_in_ms               (only offered if the CPU has room)
                + host_price × MB                           (host memory is contended too; ablatable)
 cost(COMPRESS) = expected_reads × (decompress_ms + quality_penalty_ms)
+cost(COMPRESS_MIGRATE) = expected_reads × (swap_in_ms(compressed MB) + decompress_ms + quality_penalty_ms)
+               + host_price × compressed MB                 (optional, `compress_migrate`)
 benefit(a)     = price(GPU pressure) × MB freed by a       price = pressure² × recompute_ms/MB × multiplier
 Net Utility    = benefit − cost                             (KEEP is the zero point)
 ```
 
-**Host-memory shadow price.** A diagnosis of the default regime showed why the first
+**Host-memory shadow price.** A diagnosis of the default regime at the time (not re-run on the current
+simulator) explained why the first
 millisecond engine compressed nothing there: with 4 GB of host memory MIGRATE looked almost
 free, so the host filled with blocks that were never read again, the platform then dropped
 the least-recently-used host blocks, and they had to be recomputed. The static ladder, which
 compresses before offloading, fits about twice as many blocks on the host and suffers about
 half the host evictions. `cpu_price_multiplier` (default 0 = off) charges MIGRATE
-`host_utilisation² × recompute_ms/MB × multiplier` per MB, mirroring the GPU price. It is an
+`host_utilisation² × recompute_ms/MB × multiplier` per MB, mirroring the GPU price (with the optional knee,
+utilisation counts only above it: `(u − knee) / (1 − knee)`). It is an
 ablation: `Ours-ms+host+tuner` uses a multiplier of 2, picked on tuning seeds 100-102 (a
 sweep of 0.5-4; larger values made the engine compress most reads).
 
@@ -183,7 +188,8 @@ deployment would have (`signals.py`), never on the evaluation metrics:
    never on `zipf` or `uniform`, in a few 10 s windows on `bursty`, `long_context` and the
    real traces (where blocks occasionally cannot get GPU room). Its effect is small: with a
    budget of 1.0, where the quality rule never binds, the tuned engine differs from the
-   static one by at most 2.9 ms per seed on the synthetic workloads and 3.9 ms on the real traces.
+   static one by at most 2.9 ms per seed on the synthetic workloads and 7.0 ms on the real traces
+   (final evaluation; 3.9 ms on the real traces before the 19 Dec simulator change).
 3. **Recency time constant** (off by default). A static sweep showed the time constant
    is a weak lever: from 5 s to 120 s (tuning seeds 100-101, host-starved) the GPU hit ratio
    moves 1-1.5 points, and mean latency 2% on `uniform` and 5% on `zipf`, where longer time
@@ -267,16 +273,16 @@ All "significant" claims below are paired differences over seeds whose 95% inter
 excludes zero (`python -m src.analysis`).
 
 1. **Using the host tier is the big win over eviction-only policies** (FIFO/LRU), by roughly
-   7-21x on P50 TTFT in the default regime. That follows from the hardware model (a swap-in
+   6-23x on reuse P50 TTFT in the default regime (7-21x for Ours-ms). That follows from the hardware model (a swap-in
    is far cheaper than a recompute), not from our scoring.
 2. **When host memory is scarce, the millisecond engine is clearly better.** Ours-ms is
    significantly faster than `LRU+offload` on all four workloads (−15 to −70 ms), than
    MTDS-style, and than the first-generation engine (Ours-v1: −15 to −65 ms). It is the
    first version in which COMPRESS is ever chosen.
 3. **That gain is bought with accuracy we cannot measure.** Ours-ms serves 21-67% of reads
-   from compressed data. The simulator has no accuracy model, so `quality_penalty_ms`
+   from compressed data in the host-starved regime. The simulator has no accuracy model, so `quality_penalty_ms`
    is the only place that cost enters; at penalties of about 2 ms or more compression is
-   never chosen and the gain disappears (it falls back to `LRU+offload`). A real quality
+   never chosen (re-checked on tuning seed 100, `zipf` and `long_context`) and the gain disappears (it falls back to `LRU+offload`). A real quality
    measurement was therefore needed: `src/gpu/quality.py` found that int8 KV blocks change
    perplexity by less than 0.07 % on Qwen2.5-0.5B and -1.5B (`results/gpu/`).
 4. **At equal compressed-read exposure, versus a static compress-first ladder, the result is
@@ -314,8 +320,9 @@ over 80 active conversations, which gives an active working set comparable to `z
 minute, counted as the simulator does, seeds 0-4: 3.2 GB averaged over time and 3.6 GB over arrivals,
 vs 3.1 GB; `scripts/working_set.py`). Raw data: `results/full_real_*.json`; statistics: `results/analysis_real.txt`.
 
-Real traffic is harder than the synthetic workloads: replies average ~330 tokens (synthetic: 64), so
-contexts grow ~8x faster, and recomputation dominates when host memory is scarce.
+Real traffic is harder than the synthetic workloads: replies average ~330 tokens (synthetic: 64), and
+contexts grow ~8x faster per turn (about 280 tokens against 35, seeds 0-4); recomputation dominates when host
+memory is scarce.
 
 | Policy | default: TTFT mean (ms) | compressed reads | host-starved: TTFT mean (ms) | compressed reads |
 |---|---|---|---|---|
@@ -374,7 +381,8 @@ What the real traces show (paired 95% intervals, `*` = excludes zero):
 - `MTDS-style` re-implements only MTDS's two-level eviction (utilization thresholds 0.01 and 0.1,
   the paper's example values; levels 75% and 90% are our choice). With 60-200
   conversations in play, most blocks' request shares fall below 0.01, so it moves many blocks off the GPU
-  at once: its mean GPU use is 0.49-0.72, against 0.75-0.77 for `LRU+offload`. It is therefore a
+  at once: its mean GPU use is 0.47-0.72, against 0.75-0.78 for `LRU+offload` (final evaluation; 0.49-0.72
+  and 0.75-0.77 in the first one). It is therefore a
   weaker baseline than `LRU+offload`, and it is not the full MTDS system.
 - All blocks are the same size; pools are scaled down (1 GB GPU / 4 GB CPU) so the
   *ratio* of working set to GPU memory creates pressure while runs stay fast.
@@ -402,7 +410,8 @@ event-driven results above instead.
   shed each chosen block. Excluding KEEP in this phase is deliberate: the
   pressure constraint has already decided that memory must be freed.
 
-- **Why value density (importance ÷ size) picks victims:** shedding the block
+- **Why value density picks victims** (importance ÷ size for the first engine; the millisecond engine
+  uses its cheapest relief per MB, `victim_score`): shedding the block
   with the least keep-worth per megabyte frees the most memory for the least
   value lost, the standard greedy rule for knapsack-style problems.
 
@@ -418,8 +427,8 @@ event-driven results above instead.
 - **Why costs are normalized against a reference block size instead of total
   GPU capacity:** a single block is a tiny fraction of GPU capacity, which would
   make the benefit of freeing it negligible next to a [0, 1] importance score
-  and bias the engine toward keeping everything. (This normalization is one of
-  the items to be revisited when costs move to a common time unit.)
+  and bias the engine toward keeping everything. (This applies to the first engine;
+  the millisecond engine replaced it with costs in a common time unit, `costmodel.py`.)
 
 - **Why `DecisionEngine` still accepts plain `{"benefit", "cost"}` dicts:**
   backward compatibility with the module as first committed; it also accepts

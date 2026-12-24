@@ -56,9 +56,10 @@ Every 100 ms of simulated time the controller checks GPU pressure (used / capaci
 ## Adaptive weight tuner
 
 A feedback loop that runs every 10 s of simulated time and reads counters from the simulator
-(compressed-read share, recompute share, GPU hit rate, out-of-memory events). It raises or lowers the
-quality penalty to keep the compressed-read share near a configured budget, and moves the
-watermarks when the system is thrashing. Two optional rules complete it: one sets the price of host
+(among them the compressed-read share, recomputations, forced evictions, host evictions and
+out-of-memory events). It raises or lowers the
+quality penalty to keep the compressed-read share near a configured budget, and lowers the
+watermarks after forced evictions or out-of-memory events (raising them again after quiet windows). Two optional rules complete it: one sets the price of host
 memory by dual ascent on host overflows (`+dual`), the other raises the weight on migration cost, or
 lowers the one on compression benefit, when too many migrated or compressed blocks are read again
 within 10 s (`+regret`). Bounds on every output prevent runaway behaviour
@@ -84,7 +85,7 @@ sequenceDiagram
         end
     end
     S->>G: allocate blocks for new tokens (force-evict if full)
-    S-->>R: TTFT = overhead + prefill + block access time
+    S-->>R: TTFT = overhead + forward setup + prefill + block access time
     Note over S: blocks unpinned when the request completes
 ```
 
@@ -147,7 +148,7 @@ The simulator's platform is a model, defined in `hardware.py`. These are its def
 | Model | ~1B parameters | Sets the KV bytes per token |
 | PCIe transfer | 12 GB/s effective, plus a fixed setup cost per transfer | Assumed typical value, not measured |
 | Recompute | tokens / 6,000 tokens per second prefill throughput | Assumed typical value, not measured |
-| Compression | removes 50% of a block's size; dequantisation costs 0.05 ms per MB | Assumed (8-bit style quantisation). The real int8 format in `gpu/kv_quant.py` removes 46% (its fp16 scales cost 1/16 + 1/64 of the int8 data) |
+| Compression | removes 50% of a block's size; dequantisation costs 0.05 ms per MB | Assumed (8-bit style quantisation). The real int8 format in `gpu/kv_quant.py` removes about 46% (46.1% with head dim 64, where its fp16 scales cost 1/16 + 1/64 of the int8 data; 46.5% with head dim 128) |
 | Block size | 16 tokens | vLLM's default |
 | Memory pools | 1 GB GPU, 4 GB (or 512 MB) CPU | Scaled down so pressure appears quickly |
 
