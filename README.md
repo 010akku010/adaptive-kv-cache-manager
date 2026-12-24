@@ -10,9 +10,9 @@ CPU memory, **compress** it, or **evict** it (and recompute it later if needed).
 Classical policies such as LRU apply one fixed rule to every block, and tiered
 systems such as MTDS (the project's base paper) use thresholds set in advance and
 never compress. This project instead prices each action for each block in
-milliseconds and chooses the one with the best **Net Utility = Benefit − Cost**,
-using recency, frequency, migration cost, compression benefit and GPU memory
-pressure.
+milliseconds: blocks are shed cheapest relief first, and each one gets the action with the best
+**Net Utility = Benefit − Cost** (KEEP is not offered once shedding has started), using recency,
+frequency, migration cost, compression benefit and GPU memory pressure.
 
 ## Quick start
 
@@ -61,8 +61,8 @@ evaluation, demo, packaging and CI, Phase II added:
   - a replayable dashboard: `python -m src.dashboard`, then open `results/dashboard.html`;
   - a live dashboard of tier decisions as they are made (FastAPI): `pip install -e ".[live]"`,
     `python -m src.live`, then open http://127.0.0.1:8000;
-  - the proposal's regret rule in the Adaptive Weight Tuner: a migrated block read back within 10 s
-    raises the migration-cost weight (`TunerConfig.adapt_weights`; off by default, as it changed mean
+  - the proposal's regret rule in the Adaptive Weight Tuner: if more than a quarter of the blocks it
+    migrated are read back within 10 s, it raises the migration-cost weight (`TunerConfig.adapt_weights`; off by default, as it changed mean
     TTFT by under 1 %, and so are the Workload Monitor's two adjustments, which did not help).
 - **More baselines:** an EVICPRESS-style joint compression/eviction baseline (Feng et al., 2025) next to
   FIFO, LRU, LRU+offload, MTDS-style and a static compress-first ladder (the final evaluation has 21
@@ -77,7 +77,8 @@ evaluation, demo, packaging and CI, Phase II added:
   - on real traffic with Qwen2.5-0.5B, the engine with compress-and-migrate lowers the mean TTFT of
     requests that continue a conversation by 18-22 % and P99 by 66-72 % against LRU offloading
     (43-49 % lower mean with Qwen2.5-1.5B);
-  - with a roomy host pool nothing is recomputed, and LRU offloading is within 1 % of the fastest policy;
+  - with a roomy host pool and Qwen2.5-0.5B nothing is recomputed, and LRU offloading is within 1 % of the
+    fastest policy;
     the fixed host price then compresses for no gain (9 % slower), while the self-adjusting price
     does not;
   - a host price that is free below 50 % host utilization (`Ours-ms+host+cm+knee`, fourth run) shows no

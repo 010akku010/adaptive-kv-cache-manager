@@ -47,7 +47,8 @@ Every 100 ms of simulated time the controller checks GPU pressure (used / capaci
    The **benefit** of an action is the memory it frees, valued at a *shadow price* that grows with the
    square of GPU pressure. **Net Utility = Benefit − Cost.** Expected reads come from a recency and
    frequency score.
-4. **Decide.** The decision engine picks the action with the highest Net Utility.
+4. **Decide.** The decision engine picks the action with the highest Net Utility among those that free memory:
+   KEEP is not offered once relief has started, since the controller must reach the low watermark.
 5. **Execute.** The placement manager moves the block, updates the memory tracker atomically, and falls
    back safely when an action is impossible (host full, already compressed, pinned).
 
