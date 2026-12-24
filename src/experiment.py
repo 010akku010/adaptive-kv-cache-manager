@@ -92,7 +92,8 @@ LADDER_FRACTIONS = (0.25, 0.5, 1.0)
 HOST_PRICE_BUDGETS = (0.2, 0.4, 0.6)
 HOST_PRICE_MULTIPLIER = 2.0  # chosen on tuning seeds 100-102
 # Host utilization below which host memory is free; 0.5 chosen on tuning seeds 100-102
-# (0, 0.25, 0.5, 0.75 and 0.9 tried on five cells, after the final evaluation).
+# (0, 0.25, 0.5, 0.75 and 0.9 tried on five cells, after the final evaluation;
+# re-run on the current code: results/knee/sweep.txt).
 HOST_PRICE_KNEE = 0.5
 
 
