@@ -7,7 +7,7 @@
 | Python | 3.10 or newer |
 | Operating system | Linux, macOS or Windows |
 | Hardware | Any computer. No GPU is needed: the GPU is modelled in software. |
-| Disk | About 5 MB for the code, 10 MB for the saved results |
+| Disk | About 2 MB for the code and documentation, 30 MB for the saved results and 6 MB for the real-trace data |
 | Python packages | None for the core, simulator, experiments and demo (standard library only). `matplotlib` is needed only to draw figures. |
 
 ## Install

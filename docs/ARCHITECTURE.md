@@ -41,6 +41,7 @@ Every 100 ms of simulated time the controller checks GPU pressure (used / capaci
    | KEEP | 0 |
    | MIGRATE | expected reads × swap-in time, plus a price for the host memory it uses |
    | COMPRESS | expected reads × (decompression time + quality penalty) |
+   | COMPRESS_MIGRATE | expected reads × (swap-in time of the int8 copy + decompression time + quality penalty), plus the host price of the int8 copy |
    | EVICT | expected reads × recompute time |
 
    The **benefit** of an action is the memory it frees, valued at a *shadow price* that grows with the
@@ -55,7 +56,10 @@ Every 100 ms of simulated time the controller checks GPU pressure (used / capaci
 A feedback loop that runs every 10 s of simulated time and reads counters from the simulator
 (compressed-read share, recompute share, GPU hit rate, out-of-memory events). It raises or lowers the
 quality penalty to keep the compressed-read share near a configured budget, and moves the
-watermarks when the system is thrashing. Bounds on every output prevent runaway behaviour
+watermarks when the system is thrashing. Two optional rules complete it: one sets the price of host
+memory by dual ascent on host overflows (`+dual`), the other raises the weight on migration cost, or
+lowers the one on compression benefit, when too many migrated or compressed blocks are read again
+within 10 s (`+regret`). Bounds on every output prevent runaway behaviour
 (anti-windup).
 
 ## Data flow of one request

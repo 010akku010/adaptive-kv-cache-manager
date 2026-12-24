@@ -1,8 +1,9 @@
 # GPU Guide: running Phase II on real hardware
 
-Everything the GPU phase needs is implemented and tested on CPU (`src/gpu/`, `tests/test_gpu.py`).
-What is left is to **run it on a GPU** and put the measured numbers in the report. This guide says
-where, in what order, what each step produces, and what to watch out for.
+The GPU phase is implemented, tested on CPU (`src/gpu/`, `tests/test_gpu.py`) and has been run on a
+Kaggle T4: the measured numbers are in `results/gpu/` and in the paper. This guide says how to repeat
+the runs: where, in what order, what each step produces, and what to watch out for. Times below are
+the ones measured on the T4 (`results/gpu/STATUS_run*.txt`) unless marked otherwise.
 
 ## 1. Where to run
 
@@ -40,7 +41,7 @@ PyTorch's built-in attention (FlashAttention-2 does not support Turing).
 Run a step on its own by copying its command from the script. Start step 4 with `--seeds 1`
 to see how long one run takes before launching all of them.
 
-### Step 1: calibrate (minutes)
+### Step 1: calibrate (under a minute on the T4)
 
 ```bash
 python -m src.gpu.calibrate --model Qwen/Qwen2.5-0.5B-Instruct --out results/gpu/profile_qwen05.json
@@ -56,11 +57,11 @@ quantity the policies trade against a transfer and fixed per-forward overhead do
 int8 format saves 46% of a block's memory (the scales cost 1/16 + 1/64 of the int8 data), not the
 50% the simulator assumes.
 
-### Step 2: re-run the simulator with measured numbers (about 1 h on Kaggle's CPUs)
+### Step 2: re-run the simulator with measured numbers (CPU only; locally 18-43 min per workload with 21 policies and 10 seeds in one process, so about 2-3 h for the five workloads below)
 
 ```bash
 python -m src.experiment --workloads zipf,bursty,uniform,long_context,real --regime host-starved \
-    --set full --seeds 5 --jobs 4 --profile-file results/gpu/profile_qwen05.json \
+    --set full --seeds 10 --profile-file results/gpu/profile_qwen05.json \
     --out results/gpu/sim_calibrated_host-starved.json
 python -m src.analysis results/gpu/sim_calibrated_*.json
 ```
@@ -69,7 +70,7 @@ python -m src.analysis results/gpu/sim_calibrated_*.json
 more expensive relative to a transfer than assumed, offloading gains matter more; if PCIe is slower,
 compression gains matter more.
 
-### Step 3: measure the accuracy cost of compression (about 30 min)
+### Step 3: measure the accuracy cost of compression (about 1 min on the T4)
 
 ```bash
 python -m src.gpu.quality --model Qwen/Qwen2.5-0.5B-Instruct --text-file results/gpu/wikitext2_test.txt \
@@ -83,7 +84,7 @@ quality budget be **chosen from data**: e.g. the largest compressed-read share w
 change stays under 1%. `--which oldest` matches what cold-first policies compress; `--which random`
 is the comparison.
 
-### Step 4: real-engine replay (about 1-2 h)
+### Step 4: real-engine replay (17-42 min on the T4 for 6-9 policies and 3-5 seeds)
 
 ```bash
 python -m src.gpu.engine --model Qwen/Qwen2.5-0.5B-Instruct --workload real --duration 200 --seeds 3 \

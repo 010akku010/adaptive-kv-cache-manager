@@ -2,7 +2,7 @@
 Acceptance tests: the project's headline claims, checked end to end on short held-out-style runs.
 
 Each test states the requirement it verifies. Seeds 0-1 and 150 s traces keep the suite fast; the
-full evidence (5 seeds, 400 s, paired statistics) is in results/analysis.txt.
+full evidence (10 held-out seeds, 400 s, paired statistics) is in results/final/.
 """
 
 import statistics

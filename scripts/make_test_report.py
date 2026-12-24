@@ -189,8 +189,8 @@ def main() -> int:
         "events (which made the tuner collapse its watermarks) was confirmed by re-introducing the bug and watching it fail.",
         "- The simulator checks its own invariants after stress runs: tracked memory equals the sum of block sizes "
         "in each tier, no tier exceeds capacity, and no block stays pinned.",
-        "- Acceptance tests use short traces (80-150 s, 1-2 seeds) to stay fast. The full evidence (5 held-out "
-        "seeds, 400 s, paired 95% intervals) is in `results/analysis.txt`.",
+        "- Acceptance tests use short traces (150 s, 1-2 seeds) to stay fast. The full evidence (21 policies, "
+        "15 configurations, 10 held-out seeds, 400 s, paired 95% intervals) is in `results/final/`.",
         "",
         "## Not covered",
         "",
