@@ -10,7 +10,7 @@ CPU memory, **compress** it, or **evict** it (and recompute it later if needed).
 Classical policies such as LRU apply one fixed rule to every block, and tiered
 systems such as MTDS (the project's base paper) use thresholds set in advance and
 never compress. This project instead prices each action for each block in
-milliseconds: blocks are shed cheapest relief first, and each one gets the action with the best
+milliseconds: its millisecond engine sheds blocks cheapest relief first, and each one gets the action with the best
 **Net Utility = Benefit − Cost** (KEEP is not offered once shedding has started), using recency,
 frequency, migration cost, compression benefit and GPU memory pressure.
 
@@ -61,8 +61,9 @@ evaluation, demo, packaging and CI, Phase II added:
   - a replayable dashboard: `python -m src.dashboard`, then open `results/dashboard.html`;
   - a live dashboard of tier decisions as they are made (FastAPI): `pip install -e ".[live]"`,
     `python -m src.live`, then open http://127.0.0.1:8000;
-  - the proposal's regret rule in the Adaptive Weight Tuner: if more than a quarter of the blocks it
-    migrated are read back within 10 s, it raises the migration-cost weight (`TunerConfig.adapt_weights`; off by default, as it changed mean
+  - the proposal's regret rule in the Adaptive Weight Tuner: in a 10 s window with at least 10
+    migrations, if blocks read back within 10 s of being migrated exceed a quarter of them, it raises the
+    migration-cost weight (`TunerConfig.adapt_weights`; off by default, as it changed mean
     TTFT by under 1 %, and so are the Workload Monitor's two adjustments, which did not help).
 - **More baselines:** an EVICPRESS-style joint compression/eviction baseline (Feng et al., 2025) next to
   FIFO, LRU, LRU+offload, MTDS-style and a static compress-first ladder (the final evaluation has 21
