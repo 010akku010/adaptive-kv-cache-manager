@@ -61,7 +61,8 @@ real BurstGPT replay -> bursty, long_context -> long_context, with
 high-concurrency peaks in all three), but neither adjustment lowered latency:
 
 * Recency emphasis changed mean TTFT by at most a few ms either way.
-* Headroom made it clearly worse (host-starved: bursty 58.8 -> 78.9 ms,
+* Headroom made it clearly worse (first measured on an earlier code version,
+  host-starved: bursty 58.8 -> 78.9 ms,
   long_context 269.6 -> 323.8 ms) and multiplied the blocks that could not
   be cached. Shedding earlier means shedding at lower GPU pressure, where the
   memory price is low and the engine prefers MIGRATE to COMPRESS; fewer
