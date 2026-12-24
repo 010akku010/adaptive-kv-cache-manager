@@ -99,7 +99,7 @@ python -m src.plots results/run.json --out results/figures          # figures (n
 | `--workloads` | Comma-separated list of `zipf`, `bursty`, `uniform`, `long_context`, `real`; `all` = the four synthetic ones |
 | `--seeds N` | Run seeds 0 to N-1 |
 | `--regime` | `default` (4 GB CPU pool) or `host-starved` (512 MB) |
-| `--set` | `basic` (our engine and four baselines), `full` (all 21 policies of the final evaluation) or `extra` (the later `+knee` and `+knee+regret` variants) |
+| `--set` | `basic` (our engine and four baselines), `full` (all 21 policies of the final evaluation) or `extra` (those 21 plus the later `+knee` and `+knee+regret` variants) |
 | `--jobs N` | Worker processes |
 | `--duration` | Override trace length in seconds |
 | `--profile-file FILE` | Use hardware numbers measured by `src.gpu.calibrate` instead of the assumed ones |
@@ -112,8 +112,8 @@ configuration (workload, regime and hardware profile) in one process on a laptop
 **The `real` workload** replays real ShareGPT conversations (turn counts and prompt/reply lengths)
 arriving on the timing of a real BurstGPT request log; each seed replays a different period of that
 log. Its load is set so the active working set is comparable to the `zipf` workload's
-(KV of conversations touched in the last minute: 2.5 GB averaged over time, 2.8 GB over arrivals, vs
-3.3 GB for `zipf`; `scripts/working_set.py`). Because real
+(KV of conversations touched in the last minute, counted as the simulator does: 3.2 GB averaged
+over time and 3.6 GB over arrivals, vs 3.1 GB for `zipf`; `scripts/working_set.py`). Because real
 contexts grow fast, for policies that compress little about 9% of block reads (8.7-9.9% in the final
 10-seed evaluation, default regime) find the GPU
 full of blocks pinned by running requests and are served without being cached (fewer for policies

@@ -311,7 +311,8 @@ excludes zero (`python -m src.analysis`).
 The same 17 policies, held-out seeds 0-4 (each seed replays a different period of the BurstGPT
 log and a different sample of conversations), 400 s traces, modelled T4 + ~1B model. Load: 2 req/s
 over 80 active conversations, which gives an active working set comparable to `zipf` (KV of conversations used in the previous
-minute, seeds 0-4: 2.5 GB averaged over time and 2.8 GB over arrivals, vs 3.3 GB; `scripts/working_set.py`). Raw data: `results/full_real_*.json`; statistics: `results/analysis_real.txt`.
+minute, counted as the simulator does, seeds 0-4: 3.2 GB averaged over time and 3.6 GB over arrivals,
+vs 3.1 GB; `scripts/working_set.py`). Raw data: `results/full_real_*.json`; statistics: `results/analysis_real.txt`.
 
 Real traffic is harder than the synthetic workloads: replies average ~330 tokens (synthetic: 64), so
 contexts grow ~8x faster, and recomputation dominates when host memory is scarce.

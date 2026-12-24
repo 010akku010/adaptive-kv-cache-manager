@@ -57,11 +57,11 @@ quantity the policies trade against a transfer and fixed per-forward overhead do
 int8 format saves 46% of a block's memory (the scales cost 1/16 + 1/64 of the int8 data), not the
 50% the simulator assumes.
 
-### Step 2: re-run the simulator with measured numbers (CPU only; locally 18-43 min per workload for 21 policies and 10 seeds in one process)
+### Step 2: re-run the simulator with measured numbers (CPU only; locally 18-43 min per workload with 21 policies and 10 seeds in one process, so about 2-3 h for the five workloads below)
 
 ```bash
 python -m src.experiment --workloads zipf,bursty,uniform,long_context,real --regime host-starved \
-    --set full --seeds 5 --jobs 4 --profile-file results/gpu/profile_qwen05.json \
+    --set full --seeds 10 --profile-file results/gpu/profile_qwen05.json \
     --out results/gpu/sim_calibrated_host-starved.json
 python -m src.analysis results/gpu/sim_calibrated_*.json
 ```
