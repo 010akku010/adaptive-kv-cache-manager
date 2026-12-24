@@ -1,4 +1,4 @@
-# Project status against the original plan (22 December 2026)
+# Project status against the original plan (24 December 2026)
 
 This document compares the project with what we promised: the approved abstract, the Zeroth Review plan
 (`Project_Full_Detail.docx`) and the KTU CSD416 Phase II syllabus. Part 2 explains what has been
@@ -34,13 +34,13 @@ built and how it works.
 
 | Deliverable (plan / syllabus) | Status |
 |---|---|
-| Working prototype | **Done** (simulator and real-GPU engine). **The vLLM plug-in runs on a T4**: exact for full-precision blocks; int8 on the host tier -27 % mean TTFT (8 seeds); on the GPU tier faster than FIFO / MTDS-style, not than vLLM's LRU |
+| Working prototype | **Done** (simulator and real-GPU engine). **The vLLM plug-in runs on a T4**: exact for full-precision blocks; int8 for every host-tier block -27 % mean TTFT (8 seeds); on the GPU tier faster than FIFO / MTDS-style, not than vLLM's LRU |
 | Evaluation harness with baseline comparisons | **Done**: multi-seed, held-out seeds, paired 95 % confidence intervals |
-| Live dashboard of tier decisions | **Done** (20 Dec): `src/live.py` serves the decisions live with FastAPI while the policies run; `src/dashboard.py` writes the same panels to one HTML file for replay |
+| Live dashboard of tier decisions | **Done** (19 Dec): `src/live.py` serves the decisions live with FastAPI while the policies run; `src/dashboard.py` writes the same panels to one HTML file for replay |
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
 | Phase II report in the standard format | **To do.** The v3 draft (10 Dec) is a short IEEE-style paper; the syllabus asks for the standard report format (30 marks) |
-| Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec), the third and fourth GPU runs and the vLLM runs 9-16 (updated 22 Dec); author emails still to fill in |
-| Project diary / daily log (7 of the guide's 30 marks) | **Not in the repository.** The team must keep it; git history (about 60 dated commits) can support it |
+| Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec), the third and fourth GPU runs and the vLLM runs 9-16 (updated 24 Dec); author emails still to fill in |
+| Project diary / daily log (7 of the guide's 30 marks) | **Not in the repository.** The team must keep it; git history (72 commits, not counting merges, on 14 days) can support it |
 | Work breakdown and individual contributions | Team task: record who did what for the guide's 9-mark item |
 | Project expo, IPR | Optional |
 
@@ -107,7 +107,9 @@ built and how it works.
 | 4-5 | Placement Manager integration with vLLM | Placement done on our own real-GPU engine; vLLM plug-in for its CPU tier and GPU prefix cache built and measured in December |
 | 5 | Baseline comparison, experiments, dashboard, report | Experiments, dashboard, final 10-seed evaluation, four GPU runs and the conference paper done (19 Dec); report to do |
 
-**Overall:** about 90 % of what was promised is built and measured. The open items are the report in the standard format, the diary and
+**Overall:** the system and its evaluation (every objective in 1.1 except the dropped SSD tier) are
+built and measured; section 1.4 says where results fall short, such as vLLM's GPU tier. Not finished are these
+deliverables: the report in the standard format, the diary and
 the final presentation.
 
 ### 1.6 Work done on 16 December before writing the paper
@@ -164,7 +166,7 @@ choose:
 | KEEP | nothing | nothing |
 | MIGRATE to host | all of it | a PCIe copy back (~0.03 ms per block on a T4) |
 | COMPRESS (int8) | ~46 % | dequantisation (~0.1 ms) and a tiny accuracy loss |
-| COMPRESS+MIGRATE | all of it, and half the host space | half the copy, plus dequantisation |
+| COMPRESS+MIGRATE | all of it, and about half the host space (54 %) | about half the copy, plus dequantisation |
 | EVICT | all of it | a full recomputation (~30 ms per block on a T4) |
 
 ### 2.2 The pipeline (one module per box of the Zeroth Review architecture)
@@ -180,7 +182,8 @@ choose:
    into, for each action, a *cost* (expected future delay in ms) and a *benefit* (MB freed times a
    shadow price that rises with the square of GPU pressure).
 5. **Decision Engine** (`decision_engine.py`): Net Utility = Benefit − Cost; picks the best action.
-   KEEP is 0, so nothing is shed while memory is cheap.
+   KEEP is the zero point, but it is not offered while the controller sheds memory (step 6), so each
+   victim gets the best of the actions that free memory.
 6. **Pressure-driven controller** (`controller.py`): starts shedding at 85 % GPU use, stops at 70 %,
    and takes victims in order of cheapest relief per MB.
 7. **Tier Placement Manager** (`placement.py`): executes the action with fallbacks (for example,
@@ -191,10 +194,11 @@ choose:
    - raises or lowers the quality penalty so that the share of compressed reads stays within the
      operator's budget;
    - optionally adjusts the host-memory price by dual ascent;
-   - optionally corrects the importance weights from outcomes (the proposal's regret rule): when
-     more than 25 % of migrated blocks are read again within 10 s, the migration-cost weight is
-     raised; regretted compressions lower the compression-benefit weight;
-   - lowers the watermarks after out-of-memory events.
+   - optionally corrects the importance weights from outcomes (the proposal's regret rule): in a
+     10 s window with at least 10 migrations, when more than 25 % of them are read again within 10 s,
+     the migration-cost weight is raised; in the same way (at least 10 compressions, more than 25 % read again), the compression-benefit
+     weight is lowered;
+   - lowers the watermarks after forced evictions or out-of-memory events.
 
 ### 2.3 Platforms the same policy code runs on
 
@@ -227,7 +231,7 @@ choose:
 | Finding | Evidence |
 |---|---|
 | Real T4, Qwen2.5-0.5B, real traffic, 5 seeds, mean TTFT of requests that continue a conversation: our engine with compress-and-migrate gets 42.2-44.4 ms, against LRU+offload 53.8, EVICPRESS-style 51.3 and MTDS-style 77.8. P99 falls from 424 ms to 117-146 ms | `results/gpu/engine_real_v3_05b.json` |
-| Real T4, Qwen2.5-1.5B (3 seeds), same measure: 140-156 ms with compress-and-migrate, against 273 for LRU+offload, 203 for EVICPRESS-style and 289 for MTDS-style | `results/gpu/engine_real_v3_15b.json` |
+| Real T4, Qwen2.5-1.5B (3 seeds), same measure: 140-156 ms with compress-and-migrate, against 273 for LRU+offload, 203 for EVICPRESS-style and 288 for MTDS-style | `results/gpu/engine_real_v3_15b.json` |
 | Real T4, roomy host (4 GB, 3 seeds): nothing is recomputed and LRU+offload (39.2 ms) is within 1 % of the fastest policy (EVICPRESS-style, 39.0 ms); the fixed host price compresses for no gain (42.8 ms), the self-adjusting price does not (39.7 ms) | `results/gpu/engine_real_v3_05b_roomy.json` |
 | Real T4, fourth run: the knee variant ties LRU+offload with a 4 GB host (0.5B: 38.1 vs 37.7 ms, no compressed reads; the fixed price is 41.3) and keeps the small-host gains (0.5B: 43.4 vs 53.1 ms; 1.5B, 5 seeds: 119.5 vs 237.8 ms, fastest of six). +dual is as good in both regimes (41.1 and 38.3 ms with 0.5B) | `results/gpu/summary_run4.txt` |
 | int8 KV blocks cost almost no accuracy: with every block compressed, perplexity changes by +0.07 % (0.5B) and −0.01 % (1.5B), and top-1 agreement is 99.6 % | `results/gpu/quality_*.json` |

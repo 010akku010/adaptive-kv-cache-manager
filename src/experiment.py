@@ -301,7 +301,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                         help="calibrated profile JSON from src.gpu.calibrate (overrides --profile)")
     parser.add_argument("--regime", default="default", choices=sorted(REGIMES), help="platform regime")
     parser.add_argument("--set", dest="policy_set", default="basic", choices=["basic", "full", "extra"],
-                        help="'basic' = Ours + 4 baselines; 'full' = the whole final evaluation; "
+                        help="'basic' = Ours (Adaptive), the first engine, + 4 baselines; 'full' = the whole final evaluation; "
                              "'extra' = full plus the variants added after it")
     parser.add_argument("--jobs", type=int, default=1, help="worker processes (needs the fork start method)")
     parser.add_argument("--gpu-queue", action="store_true",

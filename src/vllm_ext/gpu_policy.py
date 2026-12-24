@@ -21,9 +21,9 @@ leaves the GPU: KEEP (not chosen), MIGRATE (a full-precision host copy),
 COMPRESS_MIGRATE (an int8 host copy), EVICT (no host copy). Compressing a block
 in place on the GPU is not possible: vLLM's attention kernels read one KV dtype.
 
-How it is attached: vLLM has no per-block GPU hook, so ``install()`` wraps five
-methods of vLLM's ``BlockPool`` (allocate, free, touch, hash insert and hash
-removal). It changes only the order in which free cached blocks are reused --
+How it is attached: vLLM has no per-block GPU hook, so ``install()`` wraps six
+methods of vLLM's ``BlockPool`` (allocate, free, touch, hash insert, hash
+removal and prefix-cache reset). It changes only the order in which free cached blocks are reused --
 never which blocks are free, never the KV data -- so vLLM's correctness does
 not depend on it. ``install()`` runs from vLLM's ``vllm.general_plugins``
 entry point (``pyproject.toml``) and also when ``spec.py`` or ``policy.py`` is

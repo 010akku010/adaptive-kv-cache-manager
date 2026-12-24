@@ -38,12 +38,13 @@ so a lightly used host keeps full precision.
 
 **The GPU tier (stage 3).** vLLM keeps finished requests' blocks on the GPU as a prefix cache. When it
 needs room, it reuses the block freed longest ago (LRU). vLLM has no policy hook here, so
-`gpu_policy.install()` wraps five methods of vLLM's `BlockPool` (allocate, free, prefix hit, hash insert,
-hash removal). It changes only *which* free cached blocks are reused first: never which blocks are free,
+`gpu_policy.install()` wraps six methods of vLLM's `BlockPool` (allocate, free, prefix hit, hash insert,
+hash removal and prefix-cache reset). It changes only *which* free cached blocks are reused first: never which blocks are free,
 never the KV data. The policy is chosen with `KVCM_GPU_POLICY`:
 - `cost-aware` (ours) prices losing each block's GPU copy as expected reads × the cheapest way back:
-  a PCIe load if stage 2 holds a host copy (int8 costs a little more than full precision), otherwise a
-  recompute. It is position-aware, as on the host tier.
+  a PCIe load if stage 2 holds a host copy (about 0.03 ms for a full-precision copy on the T4; an int8
+  copy adds dequantisation and the quality penalty, about 0.6 ms in all), otherwise a recompute (about
+  30 ms). It is position-aware, as on the host tier.
 - `fifo` and `mtds` are the proposal's baselines on the GPU tier: FIFO, and the base paper's static
   thresholds (`policies.MTDSStylePolicy`, ported). `policy.MTDSPolicy` is the same rule on the host tier.
 
@@ -170,8 +171,9 @@ effect of the knee. The default stays at 0.5.
   This setup turned out to be **saturated**: mean TTFT is 10-16 s, against about 1 s with
   Qwen2.5-0.5B (the data does not separate queueing from compute). Against LRU offloading, our tier (knee 0.5) lowers mean TTFT by 15 % and
   P99 by 15 % on average per seed, and is faster on all 3 seeds (8-19 % per seed; P99 significant, mean not). int8 for every block: −19 % mean and −16 %
-  P99, both significant. Knee 0: like knee 0.5. Offloading itself matters here: without it (`gpu-only`),
-  mean TTFT is 23 % higher than with LRU offloading.
+  P99, both significant. Knee 0: −16 % mean (significant) and −13 % P99 (significant), close to knee 0.5. Offloading itself
+  matters here: without it (`gpu-only`), mean TTFT is 23 % higher than with LRU offloading on average per
+  seed (higher on all 3 seeds, not significant).
 
 ## 4b. The GPU tier (stage 3)
 
@@ -207,8 +209,8 @@ difference excludes zero):
 - **Against vLLM's LRU on the GPU it is not better.** The same host tier with vLLM's LRU on the GPU
   (`adaptive`) was faster on 19 of 20 seeds. Both use the cache equally (cached share 0.76-0.78), so the
   difference is *where* reused blocks come from: our choice drops GPU blocks that have a host copy first
-  (96-98 % of its victims), so more reuses wait for a load from the host.
-- **What was fixed in between.** In runs 13-14, 80 % of our GPU victims were dead blocks: a chain's head,
+  (96-98 % of its victims, per seed on average), so more reuses wait for a load from the host.
+- **What was fixed in between.** In runs 13-14, 80 % of our GPU victims were dead blocks (per seed on average): a chain's head,
   cheap to reload from its host copy, went before its own tail. `21c4c81` prices a block with the chain
   behind it. Dead victims fell to 71 % (runs 15-16), and the gap to `adaptive` did not close.
 - **Likely cause (not measured directly).** The cost model prices a host load at its PCIe and
