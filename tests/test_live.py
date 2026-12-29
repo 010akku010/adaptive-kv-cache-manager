@@ -55,12 +55,14 @@ class TestLiveSession(unittest.TestCase):
 
     def test_pacing_holds_simulated_time_to_wall_clock(self):
         s = session(speed=20.0, duration=600.0, policies=["LRU+offload"])
+        began = time.monotonic()  # before the pacer's own start, so elapsed is never too short
         s.start()
         time.sleep(1.0)
         now = s.state()["now"]
+        elapsed = time.monotonic() - began  # measured: a busy machine sleeps longer than asked
         s.stop()
         s.join(10)
-        self.assertLessEqual(now, 20.0 * 1.0 + 2.0)  # at most ~speed x elapsed (plus one sample)
+        self.assertLessEqual(now, 20.0 * elapsed + 2.0)  # at most ~speed x elapsed (plus one sample)
         self.assertTrue(s.done)
         self.assertEqual(s.runs[0].error, "stopped")
 

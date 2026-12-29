@@ -39,7 +39,7 @@ built and how it works.
 | Live dashboard of tier decisions | **Done** (19 Dec): `src/live.py` serves the decisions live with FastAPI while the policies run; `src/dashboard.py` writes the same panels to one HTML file for replay |
 | Documented results across workloads | **Done**: 4 synthetic workloads plus real traffic (ShareGPT + BurstGPT), simulation plus a T4 GPU |
 | Phase II report in the standard format | **To do.** The v3 draft (10 Dec) is a short IEEE-style paper; the syllabus asks for the standard report format (30 marks) |
-| Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec), the third and fourth GPU runs and the vLLM runs 9-16 (updated 24 Dec); author emails still to fill in |
+| Paper for a conference | **Done** (`docs/report/conference/`): 6 pages in the IEEE conference template, all numbers from the final simulation (real-traffic cells re-run on 19 Dec), the third and fourth GPU runs and the vLLM runs 9-16 (updated 24 Dec); all author emails filled in (27 Dec) |
 | Project diary / daily log (7 of the guide's 30 marks) | **Not in the repository.** The team must keep it; git history (72 commits, not counting merges, on 14 days) can support it |
 | Work breakdown and individual contributions | Team task: record who did what for the guide's 9-mark item |
 | Project expo, IPR | Optional |
